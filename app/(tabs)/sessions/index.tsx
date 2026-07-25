@@ -7,6 +7,7 @@ import type { TrainingSession } from '@/lib/types'
 
 function SessionRow({ session, onPress }: { session: TrainingSession; onPress: () => void }) {
   const skipped = session.skipped === true
+  const likelySkip = !skipped && session.skipIntent === true
   const done = !skipped && (!session.isPlanned || session.completedAsPlanned !== null)
   return (
     <TouchableOpacity
@@ -19,7 +20,7 @@ function SessionRow({ session, onPress }: { session: TrainingSession; onPress: (
         justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 8,
-        opacity: skipped ? 0.65 : 1,
+        opacity: skipped ? 0.65 : likelySkip ? 0.8 : 1,
       }}
     >
       {/* flex:1 + numberOfLines keeps long titles from pushing the
@@ -35,6 +36,10 @@ function SessionRow({ session, onPress }: { session: TrainingSession; onPress: (
       {skipped ? (
         <Text style={{ fontSize: 11, color: '#6b7280', borderWidth: 1, borderColor: '#d1d5db', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, flexShrink: 0 }}>
           Skipped
+        </Text>
+      ) : likelySkip ? (
+        <Text style={{ fontSize: 11, color: '#b45309', borderWidth: 1, borderColor: '#f59e0b', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, flexShrink: 0 }}>
+          Likely skip
         </Text>
       ) : done ? (
         <Ionicons name="checkmark" size={18} color="#16a34a" />
@@ -62,13 +67,24 @@ export default function SessionsScreen() {
   // early-morning sessions on the wrong side of Upcoming/Past for any
   // athlete east of UTC (F10.4 family).
   const today = new Date().toLocaleDateString('en-CA')
+  // DATE-FIRST bucketing (Set 24): a session's section follows its DATE, never
+  // its status. A future-dated session stays under its date (Upcoming) whatever
+  // its flags; only what has actually happened (completed / skipped today or
+  // earlier) sits in Past. Fixes the "future skip shown in Past" defect.
   const completed = state.sessions
-    // Past = completions AND skips — a skip is resolved history, never upcoming
-    .filter((s) => (!s.isPlanned && s.date <= today) || s.skipped === true)
+    .filter((s) => {
+      if (s.date < today) return true                                  // any past date -> Past
+      if (s.date === today) return !s.isPlanned || s.skipped === true  // done or skipped today
+      return false                                                     // future never Past
+    })
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 8)
   const upcoming = state.sessions
-    .filter((s) => s.isPlanned && s.skipped !== true && s.date >= today)
+    .filter((s) => {
+      if (s.skipped === true) return false             // terminal skip is history, never upcoming
+      if (s.date >= today) return s.isPlanned           // future/today planned (incl. skip_intent)
+      return false
+    })
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 8)
 

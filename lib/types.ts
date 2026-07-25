@@ -104,6 +104,8 @@ export interface TrainingSession {
   isPlanned: boolean
   // Set 6 lifecycle: deliberately-not-done state (stays planned, never completed)
   skipped?: boolean
+  // Set 24: reversible intent-to-skip a future session (stays planned; amber).
+  skipIntent?: boolean
   wasPlanned: boolean | null
   completedAsPlanned: boolean | null
   durationMinutes: number | null
