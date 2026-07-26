@@ -1,16 +1,17 @@
 import { Stack } from 'expo-router'
 import { useMemo } from 'react'
 import { ScrollView, Text, View } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
 import type { TrainingSession } from '@/lib/types'
-import { colors, space } from '@/lib/theme'
+import { colors, space, tint } from '@/lib/theme'
 import { Screen, LoadingScreen, Card, Muted } from '@/components/ui'
 import { Ring } from '@/components/Ring'
 
-const DISCIPLINES: { key: 'swim' | 'bike' | 'run'; label: string; color: string }[] = [
-  { key: 'swim', label: 'Swim', color: colors.swim },
-  { key: 'bike', label: 'Bike', color: colors.bike },
-  { key: 'run', label: 'Run', color: colors.run },
+const DISCIPLINES: { key: 'swim' | 'bike' | 'run'; label: string; color: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'swim', label: 'Swim', color: colors.swim, icon: 'water' },
+  { key: 'bike', label: 'Bike', color: colors.bike, icon: 'bicycle' },
+  { key: 'run', label: 'Run', color: colors.run, icon: 'walk' },
 ]
 
 function mondayOf(dateIso: string): Date {
@@ -96,51 +97,99 @@ export default function CompletionScreen() {
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: 'Last 4 weeks' }} />
       <ScrollView contentContainerStyle={{ padding: space.lg }}>
-        {/* Legend */}
-        <View style={{ flexDirection: 'row', gap: 16, marginBottom: 14 }}>
+        {/* Legend — tinted icon squares matching the web design */}
+        <View style={{ flexDirection: 'row', gap: 16, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           {DISCIPLINES.map((d) => (
-            <View key={d.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: d.color }} />
+            <View key={d.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <View
+                style={{
+                  width: 20,
+                  height: 20,
+                  borderRadius: 6,
+                  backgroundColor: tint(d.color, 0.13),
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name={d.icon} size={12} color={d.color} />
+              </View>
               <Text style={{ fontSize: 12, color: colors.ink2 }}>{d.label}</Text>
             </View>
           ))}
+          <Text style={{ fontSize: 11, color: colors.ink3, marginLeft: 'auto' }}>gauge = % of planned volume</Text>
         </View>
 
         {weeks.map((w, i) => {
           const overallPct = Math.round(frac(w.overall) * 100)
           const hasData = w.overall.totalCount > 0
+          const complete = hasData && overallPct >= 100
+          const isThisWeek = i === 0
+          const doneHrs = (w.overall.doneMins / 60).toFixed(1)
+          // Status pill: COMPLETE (green) · this-week % (cyan) · else % (grey).
+          const pill = complete
+            ? { bg: tint(colors.good, 0.13), fg: colors.good, border: tint(colors.good, 0.35), text: 'COMPLETE' }
+            : isThisWeek
+            ? { bg: colors.accentSoft, fg: colors.accent, border: colors.accentBorder, text: `${overallPct}%` }
+            : { bg: colors.bgElevated, fg: colors.ink3, border: colors.line, text: hasData ? `${overallPct}%` : '—' }
           return (
-            <Card key={i} style={{ marginBottom: 12 }}>
+            <Card key={i} style={{ marginBottom: 12 }} accent={isThisWeek ? colors.accent : undefined}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                 <View>
                   <Text style={{ fontSize: 14, fontWeight: '800', color: colors.ink }}>{w.label}</Text>
                   <Text style={{ fontSize: 11.5, color: colors.ink3, marginTop: 1 }}>{w.range}</Text>
                 </View>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: hasData ? colors.accent : colors.ink3 }}>
-                  {hasData ? `${overallPct}% done` : 'No sessions'}
-                </Text>
+                <View
+                  style={{
+                    backgroundColor: pill.bg,
+                    borderColor: pill.border,
+                    borderWidth: 1,
+                    borderRadius: 999,
+                    paddingHorizontal: 10,
+                    paddingVertical: 3,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.4, color: pill.fg }}>{pill.text}</Text>
+                </View>
               </View>
 
+              {/* Gauges: discipline icon centred, % underneath (web ring design) */}
               <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
                 {DISCIPLINES.map((d) => {
                   const agg = w.byDisc[d.key]
                   const f = frac(agg)
-                  const center = agg.totalCount > 0 ? `${agg.doneCount}/${agg.totalCount}` : '–'
+                  const pct = agg.totalCount > 0 ? Math.round(f * 100) : null
                   return (
-                    <View key={d.key} style={{ alignItems: 'center', gap: 6 }}>
-                      <Ring size={62} thickness={7} progress={f} color={d.color} label={center} />
-                      <Text style={{ fontSize: 11.5, color: colors.ink2, fontWeight: '600' }}>{d.label}</Text>
+                    <View key={d.key} style={{ alignItems: 'center', gap: 5 }}>
+                      <Ring size={58} thickness={6.5} progress={f} color={d.color}>
+                        <Ionicons name={d.icon} size={18} color={d.color} />
+                      </Ring>
+                      <Text style={{ fontSize: 11.5, color: colors.ink2, fontWeight: '700' }}>
+                        {pct == null ? '–' : `${pct}%`}
+                      </Text>
                     </View>
                   )
                 })}
               </View>
+
+              {/* Hours completed this week */}
+              <Text
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: '800',
+                  marginTop: 10,
+                  textAlign: 'center',
+                  color: complete ? colors.good : isThisWeek ? colors.ink : colors.ink2,
+                }}
+              >
+                {doneHrs}h{complete ? ' ✓' : ''}
+              </Text>
             </Card>
           )
         })}
 
         <Muted style={{ marginTop: space.sm }}>
-          Each ring shows sessions completed vs planned that week, by discipline. Skipped sessions are excluded; the
-          centre shows done / total.
+          Each gauge shows the share of that week's planned volume you completed, by discipline. Skipped sessions are
+          excluded.
         </Muted>
       </ScrollView>
     </Screen>

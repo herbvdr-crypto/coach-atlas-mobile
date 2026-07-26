@@ -18,12 +18,12 @@ export function isImperial(unit?: UnitPreference | null): boolean {
 export function mmssToSec(s: string | number | null | undefined): number | null {
   if (s == null) return null
   if (typeof s === 'number') return Number.isFinite(s) ? s : null
-  const m = String(s).trim().match(/^(\d+):(\d{1,2})(?:\.\d+)?$/)
-  if (!m) {
-    const n = parseFloat(String(s))
-    return Number.isFinite(n) ? n : null
-  }
-  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10)
+  // Extract the first mm:ss anywhere, tolerating suffixes ("5:30/km"), decimals
+  // ("1:39.5") and stray text. Fall back to a bare number only when no mm:ss.
+  const m = String(s).trim().match(/(\d+):(\d{1,2})/)
+  if (m) return parseInt(m[1], 10) * 60 + parseInt(m[2], 10)
+  const n = parseFloat(String(s))
+  return Number.isFinite(n) ? n : null
 }
 export function secToMmss(sec: number): string {
   const s = Math.max(0, Math.round(sec))

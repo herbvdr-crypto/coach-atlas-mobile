@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
 import type { KPITargetMetric } from '@/lib/types'
 import { formatPace, formatSwimPace } from '@/lib/units'
-import { colors, space, tnum } from '@/lib/theme'
+import { colors, space, tnum, tint } from '@/lib/theme'
 import { Screen, ScreenTitle, Card, LoadingScreen, Muted } from '@/components/ui'
 
 // Pick the athlete's headline metric: the master metric inside the highest-
@@ -30,14 +30,45 @@ function num(v: string | null): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-function KpiCard({ label, value, accent }: { label: string; value: string; accent: string }) {
+function KpiCard({
+  label,
+  value,
+  unit,
+  caption,
+  icon,
+  accent,
+}: {
+  label: string
+  value: string
+  unit?: string
+  caption?: string
+  icon: keyof typeof Ionicons.glyphMap
+  accent: string
+}) {
   return (
     <Card style={{ flex: 1 }} accent={accent}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: accent }} />
-        <Text style={{ fontSize: 11.5, color: colors.ink2 }}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7 }}>
+        <View
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: 7,
+            backgroundColor: tint(accent, 0.13),
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons name={icon} size={12} color={accent} />
+        </View>
+        <Text style={{ fontSize: 11.5, color: colors.ink2, fontWeight: '600', flex: 1 }} numberOfLines={1}>
+          {label}
+        </Text>
       </View>
-      <Text style={[{ fontSize: 22, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 }, tnum]}>{value}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
+        <Text style={[{ fontSize: 23, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 }, tnum]}>{value}</Text>
+        {unit ? <Text style={{ fontSize: 12, fontWeight: '600', color: colors.ink2 }}>{unit}</Text> : null}
+      </View>
+      {caption ? <Text style={{ fontSize: 10.5, color: colors.ink3, marginTop: 6 }}>{caption}</Text> : null}
     </Card>
   )
 }
@@ -66,12 +97,38 @@ export default function KpisScreen() {
         <ScreenTitle>KPIs</ScreenTitle>
 
         <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
-          <KpiCard label="Run LTHR" value={kpis?.runLthr ? String(kpis.runLthr) : '—'} accent={colors.run} />
-          <KpiCard label="Threshold" value={kpis?.runThresholdPace ? formatPace(kpis.runThresholdPace, unit) : '—'} accent={colors.run} />
+          <KpiCard
+            label="Run LTHR"
+            value={kpis?.runLthr ? String(kpis.runLthr) : '—'}
+            unit={kpis?.runLthr ? 'bpm' : undefined}
+            caption="lactate threshold HR"
+            icon="heart"
+            accent={colors.run}
+          />
+          <KpiCard
+            label="Run threshold"
+            value={kpis?.runThresholdPace ? formatPace(kpis.runThresholdPace, unit) : '—'}
+            caption="threshold pace"
+            icon="walk"
+            accent={colors.run}
+          />
         </View>
         <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
-          <KpiCard label="Bike FTP" value={kpis?.bikeFtpWatts ? `${kpis.bikeFtpWatts}w` : '—'} accent={colors.bike} />
-          <KpiCard label="Swim CSS" value={kpis?.swimCssPer100m ? formatSwimPace(kpis.swimCssPer100m, unit) : '—'} accent={colors.swim} />
+          <KpiCard
+            label="Bike FTP"
+            value={kpis?.bikeFtpWatts ? String(kpis.bikeFtpWatts) : '—'}
+            unit={kpis?.bikeFtpWatts ? 'W' : undefined}
+            caption="functional threshold power"
+            icon="bicycle"
+            accent={colors.bike}
+          />
+          <KpiCard
+            label="Swim CSS"
+            value={kpis?.swimCssPer100m ? formatSwimPace(kpis.swimCssPer100m, unit) : '—'}
+            caption="critical swim speed"
+            icon="water"
+            accent={colors.swim}
+          />
         </View>
 
         {master ? (
