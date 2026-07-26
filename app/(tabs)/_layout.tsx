@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons'
 import { Tabs } from 'expo-router'
-import { View, Text } from 'react-native'
+import { View } from 'react-native'
 import { useAthleteState } from '@/context/AthleteStateContext'
+import { colors } from '@/lib/theme'
 
 function MoreIcon({ color, size }: { color: string; size: number }) {
   const { unresolvedConcernCount } = useAthleteState()
@@ -17,7 +18,7 @@ function MoreIcon({ color, size }: { color: string; size: number }) {
             width: 8,
             height: 8,
             borderRadius: 4,
-            backgroundColor: '#e11d48',
+            backgroundColor: colors.danger,
           }}
         />
       )}
@@ -31,8 +32,13 @@ export default function TabsLayout() {
       initialRouteName="chat"
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#111827',
-        tabBarInactiveTintColor: '#9ca3af',
+        tabBarActiveTintColor: colors.accent,
+        tabBarInactiveTintColor: colors.ink3,
+        tabBarStyle: {
+          backgroundColor: colors.bgElevated,
+          borderTopColor: colors.line,
+          borderTopWidth: 1,
+        },
         // Without this the tab bar wedges between the chat input and the
         // keyboard on Android. Hiding it while typing gives the standard
         // messaging-app layout: input directly above the keyboard.

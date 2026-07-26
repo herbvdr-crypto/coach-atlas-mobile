@@ -1,6 +1,7 @@
 import { useAuth } from '@clerk/expo'
 import { Redirect } from 'expo-router'
 import { ActivityIndicator, View } from 'react-native'
+import { colors } from '@/lib/theme'
 
 // Must wait for Clerk to actually finish loading before deciding where to
 // send the user — redirecting to the authenticated area unconditionally
@@ -12,8 +13,8 @@ export default function Index() {
 
   if (!isLoaded) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }

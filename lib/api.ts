@@ -1,5 +1,13 @@
 import Constants from 'expo-constants'
-import type { AnthropicMessage, AthleteState, ChatRequest, PersonaId } from './types'
+import type {
+  AnthropicMessage,
+  AthleteState,
+  ChatRequest,
+  KPIHistoryEntry,
+  PersonaId,
+  TrainingSession,
+  UnitPreference,
+} from './types'
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? ''
 
@@ -103,8 +111,59 @@ export function updateActivePersona(getToken: TokenGetter, personaId: PersonaId)
     }),
   })
 }
+
+// Persist the athlete's display-unit preference (metric/imperial). Storage stays
+// metric; this only changes display + how the coach speaks.
+export function updateUnitPreference(getToken: TokenGetter, unit: UnitPreference) {
+  return authedFetch('/api/athlete', getToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      toolName: 'update_athlete_profile',
+      toolInput: { updates: { unit_preference: unit } },
+    }),
+  })
+}
+
+// Submit athlete feedback for triage (coaching vs app). Returns the tool result
+// including relay_this (the acknowledgement to show).
+export function submitFeedback(getToken: TokenGetter, feedbackText: string) {
+  return authedFetch('/api/athlete', getToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      toolName: 'submit_feedback',
+      toolInput: { feedback_text: feedbackText },
+    }),
+  })
+}
 // GET /api/athlete/usage — returns only percentage-used and warning state,
 // never raw dollar figures (deliberately, matching the web app's approach).
 export function fetchUsageStatus(getToken: TokenGetter) {
   return authedFetch('/api/athlete/usage', getToken)
+}
+
+// GET /api/athlete/kpi-history?metric=&limit= — historical data points for a
+// single KPI, newest-first. Used by the KPI trend view. `metric` must be one
+// of the server's VALID_METRICS (snake_case column names).
+export async function fetchKpiHistory(
+  getToken: TokenGetter,
+  metric: string,
+  limit = 20,
+): Promise<KPIHistoryEntry[]> {
+  const data = await authedFetch(`/api/athlete/kpi-history?metric=${encodeURIComponent(metric)}&limit=${limit}`, getToken)
+  return (data?.history ?? []) as KPIHistoryEntry[]
+}
+
+// GET /api/athlete/sessions?date_from=&date_to=&format=full — every session in
+// a date range (not capped by the 50-row state window). Used by the calendar so
+// a whole month renders even for dense training blocks.
+export async function fetchSessionsRange(
+  getToken: TokenGetter,
+  dateFrom: string,
+  dateTo: string,
+): Promise<TrainingSession[]> {
+  const data = await authedFetch(
+    `/api/athlete/sessions?date_from=${dateFrom}&date_to=${dateTo}&format=full`,
+    getToken,
+  )
+  return (data?.sessions ?? []) as TrainingSession[]
 }

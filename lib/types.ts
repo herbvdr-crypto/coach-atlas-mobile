@@ -15,6 +15,9 @@ export type ConcernLevel = 'info' | 'warning' | 'critical'
 
 export type PersonaId = 'rex' | 'sophia' | 'marcus' | 'kai'
 
+// Display-unit preference. Storage is always metric; this only drives display.
+export type UnitPreference = 'metric' | 'imperial'
+
 export const PERSONAS: { id: PersonaId; label: string; blurb: string }[] = [
   { id: 'rex', label: 'Rex', blurb: 'Verdict-first, punchy, numbers as evidence' },
   { id: 'sophia', label: 'Sophia', blurb: 'Empathy-first, translates data into experience' },
@@ -32,6 +35,9 @@ export type SessionIntent =
   | 'skill'
   | 'race_simulation'
   | 'brick'
+
+export type TargetPriority = 'primary' | 'build' | 'maintain' | 'protect'
+export type TrendDirection = 'up' | 'down' | 'flat'
 
 export interface GeoLocation {
   name: string
@@ -65,6 +71,20 @@ export interface AthleteProfile {
   equipment: Record<string, unknown>
   baseLocation: GeoLocation | null
   travelWindows: TravelWindow[]
+  unitPreference: UnitPreference // display units; storage is always metric
+  createdAt: string
+  updatedAt: string
+}
+
+// ── Coaching directives (distilled from athlete feedback) ─────
+export type CoachingDirectiveStatus = 'active' | 'conflicted' | 'archived'
+export interface CoachingDirective {
+  id: string
+  userId: string
+  directive: string
+  sourceText: string
+  status: CoachingDirectiveStatus
+  conflictReason: string | null
   createdAt: string
   updatedAt: string
 }
@@ -118,7 +138,57 @@ export interface TrainingSession {
   source: string
   rawFitData: Record<string, unknown> | null
   sessionType?: SessionIntent | null
+  // Plan / agent fields — returned by /api/athlete/state (selects *).
+  phase?: string | null
+  structure?: string | null      // step-by-step workout in parser grammar
+  coachingNote?: string | null
+  targets?: Record<string, unknown> | null // resolved numeric targets
   createdAt: string
+  updatedAt: string
+}
+
+// ── KPI history (trend data points) ───────────────────────────
+export interface KPIHistoryEntry {
+  id: string
+  userId: string
+  metricName: string
+  metricValue: string
+  source: string
+  recordedAt: string
+}
+
+// ── Personal Targets (nested structure) ───────────────────────
+export interface KPITargetMetric {
+  name: string
+  current: string | null
+  target: string | null
+  unit: string | null
+  trend: TrendDirection | null
+  isMasterMetric: boolean
+  note: string | null
+}
+export interface KPITargetCategory {
+  id: string
+  label: string
+  priority: TargetPriority
+  summary: string | null
+  metrics: KPITargetMetric[]
+}
+export interface Guardrail {
+  area: string
+  description: string
+}
+export interface DecisionGate {
+  name: string
+  targetDate: string | null
+  description: string
+}
+export interface KPITargets {
+  id: string
+  userId: string
+  categories: KPITargetCategory[]
+  guardrails: Guardrail[]
+  decisionGates: DecisionGate[]
   updatedAt: string
 }
 
@@ -190,9 +260,11 @@ export interface AthleteState {
   kpis: AthleteKPIs | null
   races: Race[]
   sessions: TrainingSession[]
-  targets: Record<string, unknown> | null
+  targets: KPITargets | null
   concerns: AthleteConcern[]
   history: ConversationTurn[]
   summaries: unknown[]
   recentReadiness: DailyReadiness[]
+  activeDirectives?: CoachingDirective[]     // athlete-feedback rules the coach follows
+  conflictedDirectives?: CoachingDirective[] // feedback that conflicts with doctrine (shown in Flags)
 }

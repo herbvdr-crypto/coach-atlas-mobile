@@ -1,8 +1,35 @@
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useAthleteState } from '@/context/AthleteStateContext'
+import { colors, space, disciplineColor } from '@/lib/theme'
+import { formatDistance, formatPace } from '@/lib/units'
+import type { UnitPreference } from '@/lib/types'
+import { Screen, LoadingScreen, DetailRow, Pill, Card } from '@/components/ui'
+
+// Split the prose `structure` into readable steps. The coach writes it in a
+// parser grammar with clauses separated by ". " (e.g. "Warm-up 15min. 8×90s
+// @THRESHOLD-5 with 90s easy. Cool-down 10min.") — the same string the export
+// pipeline turns into a device workout, shown here so the athlete can read the
+// session on the phone.
+function structureSteps(structure: string): string[] {
+  return structure
+    .replace(/\s+/g, ' ')
+    .split(/\.\s+|\s*;\s*|\s+then\s+/i)
+    .map((s) => s.replace(/\.$/, '').trim())
+    .filter(Boolean)
+}
+
+// A one-line summary of the resolved numeric targets, if present.
+function targetsSummary(targets: Record<string, unknown> | null | undefined, unit: UnitPreference): string | null {
+  if (!targets || typeof targets !== 'object') return null
+  const t = targets as Record<string, any>
+  if (Array.isArray(t.powerWatts) && t.powerWatts.length === 2) return `Power ${t.powerWatts[0]}–${t.powerWatts[1]} W`
+  if (typeof t.powerExpr === 'string') return `Power ${t.powerExpr}`
+  if (typeof t.pacePerKm === 'string') return `Pace ${formatPace(t.pacePerKm, unit)}`
+  if (typeof t.paceExpr === 'string') return `Pace ${t.paceExpr}`
+  return null
+}
 
 // Key metrics arrive as a mixed bag: scalars worth showing, and bulky
 // structures (lap_splits arrays, raw JSON) that must NEVER be dumped on
@@ -30,17 +57,7 @@ function formatMetricValue(k: string, v: unknown): string {
     if (k === 'lap_splits') return `${v.length} laps recorded`
     return `${v.length} entries`
   }
-  return '' // deep objects: omitted by Field's empty-value guard
-}
-
-function Field({ label, value }: { label: string; value: string }) {
-  if (!value) return null
-  return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' }}>
-      <Text style={{ fontSize: 13, color: '#6b7280', flexShrink: 0 }}>{label}</Text>
-      <Text style={{ fontSize: 13, flex: 1, textAlign: 'right', marginLeft: 12 }}>{value}</Text>
-    </View>
-  )
+  return '' // deep objects: omitted by DetailRow's empty-value guard
 }
 
 export default function SessionDetailScreen() {
@@ -52,59 +69,129 @@ export default function SessionDetailScreen() {
   // last 50 sessions with keyMetrics/rawFitData, which covers this view.
   const session = state?.sessions.find((s) => s.id === id)
 
+  if (!state) return <LoadingScreen />
+
   if (!session) {
     return (
-      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <Text>Session not found</Text>
-      </SafeAreaView>
+      <Screen style={{ alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: colors.ink2 }}>Session not found</Text>
+      </Screen>
     )
   }
 
+  const disc = disciplineColor(session.discipline)
+  const statusText = session.skipped
+    ? 'Skipped (deliberately not done)'
+    : session.isPlanned
+    ? 'Planned'
+    : 'Completed'
+
+  const unit = state.profile?.unitPreference ?? 'metric'
+  const steps = session.structure ? structureSteps(session.structure) : []
+  const tgtSummary = targetsSummary(session.targets, unit)
+
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
+    <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', padding: space.lg, gap: 12 }}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={22} />
+          <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={{ fontSize: 17, fontWeight: '500', marginLeft: 12 }}>
+        <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: disc }} />
+        <Text style={{ fontSize: 17, fontWeight: '700', color: colors.ink, flex: 1 }} numberOfLines={1}>
           {session.title ?? session.discipline}
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 0 }}>
-        <Field label="Date" value={new Date(session.date + 'T12:00:00').toDateString()} />
-        <Field
-          label="Status"
-          value={session.skipped ? 'Skipped (deliberately not done)' : session.isPlanned ? 'Planned' : 'Completed'}
-        />
-        <Field label="Discipline" value={session.discipline} />
-        <Field label="Duration" value={session.durationMinutes ? `${session.durationMinutes} min` : ''} />
-        <Field label="Distance" value={session.distanceKm ? `${session.distanceKm} km` : ''} />
-        <Field label="RPE" value={session.rpe ? String(session.rpe) : ''} />
-        <Field label="Sleep" value={session.sleepHours ? `${session.sleepHours} h` : ''} />
-        <Field label="HRV (morning)" value={session.hrvMorning ? String(session.hrvMorning) : ''} />
-        <Field
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: 0 }}>
+        {session.sessionType ? (
+          <Pill
+            label={String(session.sessionType).replace(/_/g, ' ')}
+            fg={disc}
+            bg={colors.card}
+            border={colors.line}
+            style={{ marginBottom: 12 }}
+          />
+        ) : null}
+
+        <DetailRow label="Date" value={new Date(session.date + 'T12:00:00').toDateString()} />
+        <DetailRow label="Status" value={statusText} />
+        <DetailRow label="Discipline" value={session.discipline} />
+        <DetailRow label="Duration" value={session.durationMinutes ? `${session.durationMinutes} min` : ''} />
+        <DetailRow label="Distance" value={session.distanceKm ? formatDistance(session.distanceKm, unit) : ''} />
+        <DetailRow label="RPE" value={session.rpe ? String(session.rpe) : ''} />
+        <DetailRow label="Sleep" value={session.sleepHours ? `${session.sleepHours} h` : ''} />
+        <DetailRow label="HRV (morning)" value={session.hrvMorning ? String(session.hrvMorning) : ''} />
+        <DetailRow
           label="Completed as planned"
           value={session.completedAsPlanned === null ? '' : session.completedAsPlanned ? 'Yes' : 'Partial match'}
         />
 
+        {steps.length > 0 && (
+          <>
+            <Text style={{ fontSize: 12, color: colors.ink2, marginTop: 20, marginBottom: 8, letterSpacing: 0.5, textTransform: 'uppercase', fontWeight: '700' }}>
+              Workout
+            </Text>
+            <Card accent={disc}>
+              {tgtSummary ? (
+                <Text style={{ fontSize: 12.5, color: disc, fontWeight: '700', marginBottom: 10 }}>{tgtSummary}</Text>
+              ) : null}
+              {steps.map((step, i) => (
+                <View key={i} style={{ flexDirection: 'row', gap: 10, marginBottom: i < steps.length - 1 ? 9 : 0 }}>
+                  <View
+                    style={{
+                      width: 20,
+                      height: 20,
+                      borderRadius: 10,
+                      backgroundColor: colors.bgElevated,
+                      borderWidth: 1,
+                      borderColor: colors.line,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginTop: 1,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, color: colors.ink2, fontWeight: '700' }}>{i + 1}</Text>
+                  </View>
+                  <Text style={{ fontSize: 13.5, color: colors.ink, flex: 1, lineHeight: 19 }}>{step}</Text>
+                </View>
+              ))}
+            </Card>
+            <Text style={{ fontSize: 11, color: colors.ink3, marginTop: 6 }}>
+              Export this workout to your device from the web app.
+            </Text>
+          </>
+        )}
+
+        {session.coachingNote ? (
+          <>
+            <Text style={{ fontSize: 12, color: colors.ink2, marginTop: 20, marginBottom: 6, letterSpacing: 0.5, textTransform: 'uppercase', fontWeight: '700' }}>
+              Coach's note
+            </Text>
+            <Text style={{ fontSize: 14, lineHeight: 21, color: colors.ink }}>{session.coachingNote}</Text>
+          </>
+        ) : null}
+
         {Object.keys(session.keyMetrics ?? {}).length > 0 && (
           <>
-            <Text style={{ fontSize: 13, color: '#6b7280', marginTop: 16, marginBottom: 4 }}>Key metrics</Text>
+            <Text style={{ fontSize: 12, color: colors.ink2, marginTop: 20, marginBottom: 4, letterSpacing: 0.5, textTransform: 'uppercase', fontWeight: '700' }}>
+              Key metrics
+            </Text>
             {Object.entries(session.keyMetrics).map(([k, v]) => (
-              <Field key={k} label={formatMetricLabel(k)} value={formatMetricValue(k, v)} />
+              <DetailRow key={k} label={formatMetricLabel(k)} value={formatMetricValue(k, v)} />
             ))}
           </>
         )}
 
         {session.notes && (
           <>
-            <Text style={{ fontSize: 13, color: '#6b7280', marginTop: 16, marginBottom: 4 }}>Notes</Text>
-            <Text style={{ fontSize: 14, lineHeight: 20 }}>{session.notes}</Text>
+            <Text style={{ fontSize: 12, color: colors.ink2, marginTop: 20, marginBottom: 6, letterSpacing: 0.5, textTransform: 'uppercase', fontWeight: '700' }}>
+              Notes
+            </Text>
+            <Text style={{ fontSize: 14, lineHeight: 21, color: colors.ink }}>{session.notes}</Text>
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   )
 }

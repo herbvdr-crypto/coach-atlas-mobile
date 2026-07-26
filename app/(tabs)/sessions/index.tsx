@@ -1,50 +1,56 @@
 import { useRouter } from 'expo-router'
-import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
 import type { TrainingSession } from '@/lib/types'
+import { colors, space, disciplineColor, statusStyle } from '@/lib/theme'
+import { Screen, ScreenTitle, LoadingScreen, SectionLabel, Muted, Pill } from '@/components/ui'
 
 function SessionRow({ session, onPress }: { session: TrainingSession; onPress: () => void }) {
   const skipped = session.skipped === true
   const likelySkip = !skipped && session.skipIntent === true
   const done = !skipped && (!session.isPlanned || session.completedAsPlanned !== null)
+  const disc = disciplineColor(session.discipline)
   return (
     <TouchableOpacity
       onPress={onPress}
+      activeOpacity={0.7}
       style={{
-        backgroundColor: '#f9fafb',
-        borderRadius: 10,
+        backgroundColor: colors.card,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.line,
+        borderLeftWidth: 3,
+        borderLeftColor: disc,
         padding: 12,
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 8,
-        opacity: skipped ? 0.65 : likelySkip ? 0.8 : 1,
+        opacity: skipped ? 0.55 : likelySkip ? 0.75 : 1,
       }}
     >
       {/* flex:1 + numberOfLines keeps long titles from pushing the
           badge/checkmark off-screen (seen live: "Morning Run — Düsseldorf…") */}
       <View style={{ flex: 1, marginRight: 10 }}>
-        <Text style={{ fontSize: 14 }} numberOfLines={1} ellipsizeMode="tail">
-          {session.title ?? session.discipline}
-        </Text>
-        <Text style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: disc }} />
+          <Text style={{ fontSize: 14, color: colors.ink, fontWeight: '600', flex: 1 }} numberOfLines={1} ellipsizeMode="tail">
+            {session.title ?? session.discipline}
+          </Text>
+        </View>
+        <Text style={{ fontSize: 12, color: colors.ink2, marginTop: 3, marginLeft: 14 }}>
           {new Date(session.date + 'T12:00:00').toDateString()}
         </Text>
       </View>
       {skipped ? (
-        <Text style={{ fontSize: 11, color: '#6b7280', borderWidth: 1, borderColor: '#d1d5db', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, flexShrink: 0 }}>
-          Skipped
-        </Text>
+        <Pill label="Skipped" fg={statusStyle.neutral.fg} bg={statusStyle.neutral.bg} border={statusStyle.neutral.border} />
       ) : likelySkip ? (
-        <Text style={{ fontSize: 11, color: '#b45309', borderWidth: 1, borderColor: '#f59e0b', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, flexShrink: 0 }}>
-          Likely skip
-        </Text>
+        <Pill label="Likely skip" fg={statusStyle.warning.fg} bg={statusStyle.warning.bg} border={statusStyle.warning.border} />
       ) : done ? (
-        <Ionicons name="checkmark" size={18} color="#16a34a" />
+        <Ionicons name="checkmark-circle" size={20} color={colors.good} />
       ) : (
-        <Ionicons name="chevron-forward" size={16} color="#9ca3af" />
+        <Ionicons name="chevron-forward" size={16} color={colors.ink3} />
       )}
     </TouchableOpacity>
   )
@@ -55,13 +61,7 @@ export default function SessionsScreen() {
   useRefreshOnFocus()
   const router = useRouter()
 
-  if (loading || !state) {
-    return (
-      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator />
-      </SafeAreaView>
-    )
-  }
+  if (loading || !state) return <LoadingScreen />
 
   // Device-LOCAL calendar day (en-CA = YYYY-MM-DD) — the UTC version put
   // early-morning sessions on the wrong side of Upcoming/Past for any
@@ -89,28 +89,28 @@ export default function SessionsScreen() {
     .slice(0, 8)
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Text style={{ fontSize: 22, fontWeight: '500', marginBottom: 20 }}>Sessions</Text>
+    <Screen>
+      <ScrollView contentContainerStyle={{ padding: space.lg }}>
+        <ScreenTitle>Sessions</ScreenTitle>
 
-        <Text style={{ fontSize: 12, color: '#9ca3af', marginBottom: 8, textTransform: 'uppercase' }}>
-          Upcoming
-        </Text>
-        {upcoming.map((s) => (
-          <SessionRow key={s.id} session={s} onPress={() => router.push(`/(tabs)/sessions/${s.id}`)} />
-        ))}
+        <SectionLabel style={{ marginBottom: 10 }}>Upcoming</SectionLabel>
+        {upcoming.length === 0 ? (
+          <Muted style={{ marginBottom: 8 }}>Nothing scheduled yet.</Muted>
+        ) : (
+          upcoming.map((s) => (
+            <SessionRow key={s.id} session={s} onPress={() => router.push(`/(tabs)/sessions/${s.id}`)} />
+          ))
+        )}
 
-        <Text style={{ fontSize: 12, color: '#9ca3af', marginTop: 16, marginBottom: 8, textTransform: 'uppercase' }}>
-          Past
-        </Text>
+        <SectionLabel style={{ marginTop: space.lg, marginBottom: 10 }}>Past</SectionLabel>
         {completed.map((s) => (
           <SessionRow key={s.id} session={s} onPress={() => router.push(`/(tabs)/sessions/${s.id}`)} />
         ))}
 
-        <Text style={{ fontSize: 12, color: '#9ca3af', marginTop: 16 }}>
-          Full calendar and manual edits are in More.
-        </Text>
+        <Muted style={{ marginTop: space.lg }}>
+          Full month calendar is in More → Calendar. Add or edit plans from the web app, or ask Kai in chat.
+        </Muted>
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   )
 }

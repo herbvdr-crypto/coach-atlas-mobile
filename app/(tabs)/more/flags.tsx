@@ -1,32 +1,30 @@
 import { Stack } from 'expo-router'
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { ScrollView, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
 import type { AthleteConcern, ConcernLevel } from '@/lib/types'
+import { colors, space, statusStyle } from '@/lib/theme'
+import { Screen, LoadingScreen, SectionLabel, Card, Muted } from '@/components/ui'
 
-const LEVEL_STYLE: Record<ConcernLevel, { bg: string; fg: string; icon: keyof typeof Ionicons.glyphMap }> = {
-  critical: { bg: '#fee2e2', fg: '#b91c1c', icon: 'alert-circle' },
-  warning: { bg: '#fef3c7', fg: '#92400e', icon: 'warning-outline' },
-  info: { bg: '#dbeafe', fg: '#1e40af', icon: 'information-circle-outline' },
+const LEVEL_STYLE: Record<ConcernLevel, { style: (typeof statusStyle)[keyof typeof statusStyle]; icon: keyof typeof Ionicons.glyphMap }> = {
+  critical: { style: statusStyle.critical, icon: 'alert-circle' },
+  warning: { style: statusStyle.warning, icon: 'warning-outline' },
+  info: { style: statusStyle.info, icon: 'information-circle-outline' },
 }
 
 function ConcernCard({ concern }: { concern: AthleteConcern }) {
-  const style = LEVEL_STYLE[concern.level]
+  const { style, icon } = LEVEL_STYLE[concern.level]
   return (
-    <View
-      style={{
-        backgroundColor: '#f9fafb',
-        borderRadius: 12,
-        padding: 14,
-        marginBottom: 10,
-        opacity: concern.isResolved ? 0.55 : 1,
-      }}
+    <Card
+      accent={style.fg}
+      style={{ marginBottom: 10, opacity: concern.isResolved ? 0.5 : 1 }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <View
           style={{
             backgroundColor: style.bg,
+            borderColor: style.border,
+            borderWidth: 1,
             borderRadius: 6,
             paddingHorizontal: 8,
             paddingVertical: 3,
@@ -35,31 +33,29 @@ function ConcernCard({ concern }: { concern: AthleteConcern }) {
             gap: 4,
           }}
         >
-          <Ionicons name={style.icon} size={12} color={style.fg} />
-          <Text style={{ fontSize: 11, color: style.fg, fontWeight: '600', textTransform: 'uppercase' }}>
+          <Ionicons name={icon} size={12} color={style.fg} />
+          <Text style={{ fontSize: 11, color: style.fg, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 }}>
             {concern.level}
           </Text>
         </View>
-        <Text style={{ fontSize: 11, color: '#9ca3af' }}>{concern.category}</Text>
+        <Text style={{ fontSize: 11, color: colors.ink3 }}>{concern.category}</Text>
         {concern.isResolved ? (
-          <Text style={{ fontSize: 11, color: '#16a34a', marginLeft: 'auto' }}>Resolved</Text>
+          <Text style={{ fontSize: 11, color: colors.good, marginLeft: 'auto', fontWeight: '600' }}>Resolved</Text>
         ) : null}
       </View>
-      <Text style={{ fontSize: 14, color: '#111827', marginBottom: concern.recommendedAction ? 6 : 0 }}>
+      <Text style={{ fontSize: 14, color: colors.ink, marginBottom: concern.recommendedAction ? 6 : 0, lineHeight: 20 }}>
         {concern.message}
       </Text>
       {concern.recommendedAction ? (
-        <Text style={{ fontSize: 13, color: '#4b5563' }}>Suggested: {concern.recommendedAction}</Text>
+        <Text style={{ fontSize: 13, color: colors.ink2, lineHeight: 19 }}>Suggested: {concern.recommendedAction}</Text>
       ) : null}
       {concern.seekMedicalAdvice ? (
-        <Text style={{ fontSize: 12, color: '#b91c1c', marginTop: 6, fontWeight: '500' }}>
+        <Text style={{ fontSize: 12, color: '#FCA5A5', marginTop: 6, fontWeight: '600' }}>
           Consider speaking with a medical professional
         </Text>
       ) : null}
-      <Text style={{ fontSize: 11, color: '#9ca3af', marginTop: 8 }}>
-        {new Date(concern.createdAt).toDateString()}
-      </Text>
-    </View>
+      <Text style={{ fontSize: 11, color: colors.ink3, marginTop: 8 }}>{new Date(concern.createdAt).toDateString()}</Text>
+    </Card>
   )
 }
 
@@ -67,44 +63,56 @@ export default function FlagsScreen() {
   const { state, loading } = useAthleteState()
   useRefreshOnFocus()
 
-  if (loading || !state) {
-    return (
-      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator />
-      </SafeAreaView>
-    )
-  }
+  if (loading || !state) return <LoadingScreen />
 
   const unresolved = state.concerns.filter((c) => !c.isResolved)
   const resolved = state.concerns.filter((c) => c.isResolved)
+  const conflicted = state.conflictedDirectives ?? []
+  const nothing = state.concerns.length === 0 && conflicted.length === 0
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }} edges={['bottom']}>
+    <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: 'Flags and concerns' }} />
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        {state.concerns.length === 0 ? (
-          <Text style={{ fontSize: 14, color: '#9ca3af', textAlign: 'center', marginTop: 40 }}>
+      <ScrollView contentContainerStyle={{ padding: space.lg }}>
+        {nothing ? (
+          <Muted size={14} style={{ textAlign: 'center', marginTop: 40 }}>
             No flags — nothing for the coach to raise right now.
-          </Text>
+          </Muted>
         ) : (
           <>
             {unresolved.length > 0 && (
               <>
-                <Text style={{ fontSize: 12, color: '#9ca3af', marginBottom: 8, textTransform: 'uppercase' }}>
-                  Open
-                </Text>
+                <SectionLabel style={{ marginBottom: 10 }}>Open</SectionLabel>
                 {unresolved.map((c) => (
                   <ConcernCard key={c.id} concern={c} />
                 ))}
               </>
             )}
+
+            {conflicted.length > 0 && (
+              <>
+                <SectionLabel style={{ marginTop: unresolved.length ? space.lg : 0, marginBottom: 10 }}>
+                  Feedback we couldn't apply
+                </SectionLabel>
+                {conflicted.map((d) => (
+                  <Card key={d.id} accent={colors.warn} style={{ marginBottom: 10 }}>
+                    <Text style={{ fontSize: 14, color: colors.ink, marginBottom: 6, lineHeight: 20 }}>{d.directive}</Text>
+                    {d.conflictReason ? (
+                      <Text style={{ fontSize: 12.5, color: colors.ink2, lineHeight: 18 }}>
+                        Why: {d.conflictReason}
+                      </Text>
+                    ) : null}
+                    <Text style={{ fontSize: 11, color: colors.ink3, marginTop: 8 }}>
+                      Your words: “{d.sourceText}”
+                    </Text>
+                  </Card>
+                ))}
+              </>
+            )}
+
             {resolved.length > 0 && (
               <>
-                <Text
-                  style={{ fontSize: 12, color: '#9ca3af', marginTop: 16, marginBottom: 8, textTransform: 'uppercase' }}
-                >
-                  Resolved
-                </Text>
+                <SectionLabel style={{ marginTop: space.lg, marginBottom: 10 }}>Resolved</SectionLabel>
                 {resolved.map((c) => (
                   <ConcernCard key={c.id} concern={c} />
                 ))}
@@ -113,6 +121,6 @@ export default function FlagsScreen() {
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   )
 }

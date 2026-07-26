@@ -1,67 +1,115 @@
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { Ionicons } from '@expo/vector-icons'
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
+import type { KPITargetMetric } from '@/lib/types'
+import { formatPace, formatSwimPace } from '@/lib/units'
+import { colors, space, tnum } from '@/lib/theme'
+import { Screen, ScreenTitle, Card, LoadingScreen, Muted } from '@/components/ui'
 
-function KpiCard({ label, value }: { label: string; value: string }) {
+// Pick the athlete's headline metric: the master metric inside the highest-
+// priority (primary) category, falling back to any master metric, then the
+// first metric of the first category. Returns null when no targets exist.
+function primaryMetric(categories: { priority: string; metrics: KPITargetMetric[] }[]): KPITargetMetric | null {
+  const order = ['primary', 'build', 'maintain', 'protect']
+  const sorted = [...categories].sort((a, b) => order.indexOf(a.priority) - order.indexOf(b.priority))
+  for (const c of sorted) {
+    const master = c.metrics.find((m) => m.isMasterMetric)
+    if (master) return master
+  }
+  return sorted[0]?.metrics[0] ?? null
+}
+
+// Parse a plain numeric value (rejects pace like "4:00" and anything with
+// letters) so a progress bar is only drawn when the ratio is meaningful.
+function num(v: string | null): number | null {
+  if (!v) return null
+  const s = v.trim()
+  if (/[:a-z]/i.test(s)) return null
+  const n = parseFloat(s)
+  return Number.isFinite(n) ? n : null
+}
+
+function KpiCard({ label, value, accent }: { label: string; value: string; accent: string }) {
   return (
-    <View style={{ backgroundColor: '#f9fafb', borderRadius: 10, padding: 12, flex: 1 }}>
-      <Text style={{ fontSize: 12, color: '#6b7280', marginBottom: 4 }}>{label}</Text>
-      <Text style={{ fontSize: 20, fontWeight: '500' }}>{value}</Text>
-    </View>
+    <Card style={{ flex: 1 }} accent={accent}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: accent }} />
+        <Text style={{ fontSize: 11.5, color: colors.ink2 }}>{label}</Text>
+      </View>
+      <Text style={[{ fontSize: 22, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 }, tnum]}>{value}</Text>
+    </Card>
   )
 }
 
 export default function KpisScreen() {
   const { state, loading } = useAthleteState()
   useRefreshOnFocus()
+  const router = useRouter()
 
-  if (loading || !state) {
-    return (
-      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator />
-      </SafeAreaView>
-    )
-  }
+  if (loading || !state) return <LoadingScreen />
 
   const { kpis } = state
+  const unit = state.profile?.unitPreference ?? 'metric'
 
-  // Primary KPI (stride length) is currently only visible through
-  // coaching_notes / session key_metrics — no dedicated field on
-  // AthleteKPIs yet. Placeholder values shown; wire up once you
-  // confirm where "current stride length at matched HR" is queryable.
-  const strideLengthCurrent = 0.96
-  const strideLengthTarget = 1.05
-  const progressPct = Math.round((strideLengthCurrent / strideLengthTarget) * 100)
+  // Real headline metric, derived from the athlete's saved targets (no more
+  // hardcoded placeholder). Progress bar shows only when both current & target
+  // are plain numbers so the ratio is meaningful.
+  const master = primaryMetric(state.targets?.categories ?? [])
+  const cur = num(master?.current ?? null)
+  const tgt = num(master?.target ?? null)
+  const progressPct = master && cur != null && tgt && tgt > 0 ? Math.max(0, Math.min(100, Math.round((cur / tgt) * 100))) : null
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Text style={{ fontSize: 22, fontWeight: '500', marginBottom: 20 }}>KPIs</Text>
+    <Screen>
+      <ScrollView contentContainerStyle={{ padding: space.lg }}>
+        <ScreenTitle>KPIs</ScreenTitle>
 
         <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
-          <KpiCard label="Run LTHR" value={kpis?.runLthr ? String(kpis.runLthr) : '—'} />
-          <KpiCard label="Threshold" value={kpis?.runThresholdPace ?? '—'} />
+          <KpiCard label="Run LTHR" value={kpis?.runLthr ? String(kpis.runLthr) : '—'} accent={colors.run} />
+          <KpiCard label="Threshold" value={kpis?.runThresholdPace ? formatPace(kpis.runThresholdPace, unit) : '—'} accent={colors.run} />
         </View>
         <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
-          <KpiCard label="Bike FTP" value={kpis?.bikeFtpWatts ? `${kpis.bikeFtpWatts}w` : '—'} />
-          <KpiCard label="Swim CSS" value={kpis?.swimCssPer100m ?? '—'} />
+          <KpiCard label="Bike FTP" value={kpis?.bikeFtpWatts ? `${kpis.bikeFtpWatts}w` : '—'} accent={colors.bike} />
+          <KpiCard label="Swim CSS" value={kpis?.swimCssPer100m ? formatSwimPace(kpis.swimCssPer100m, unit) : '—'} accent={colors.swim} />
         </View>
 
-        <View style={{ backgroundColor: '#f9fafb', borderRadius: 12, padding: 14 }}>
-          <Text style={{ fontSize: 13, color: '#6b7280', marginBottom: 8 }}>Primary KPI · stride length</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-            <Text style={{ fontSize: 20, fontWeight: '500' }}>{strideLengthCurrent}m</Text>
-            <Text style={{ fontSize: 12, color: '#9ca3af' }}>target {strideLengthTarget}m</Text>
-          </View>
-          <View style={{ height: 6, backgroundColor: '#e5e7eb', borderRadius: 3, overflow: 'hidden' }}>
-            <View style={{ width: `${progressPct}%`, height: '100%', backgroundColor: '#111827' }} />
-          </View>
-        </View>
+        {master ? (
+          <TouchableOpacity activeOpacity={0.8} onPress={() => router.push('/(tabs)/more/targets')}>
+            <Card>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <Ionicons name="star" size={12} color={colors.warn} />
+                <Text style={{ fontSize: 12, color: colors.ink2, letterSpacing: 0.3, flex: 1 }}>
+                  Primary KPI · {master.name}
+                </Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.ink3} />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: progressPct != null ? 10 : 0 }}>
+                <Text style={[{ fontSize: 22, fontWeight: '800', color: colors.ink }, tnum]}>{master.current ?? '—'}</Text>
+                <Muted size={12}>
+                  target {master.target ?? '—'}
+                  {master.unit ? ` ${master.unit}` : ''}
+                </Muted>
+              </View>
+              {progressPct != null ? (
+                <View style={{ height: 8, backgroundColor: colors.bgElevated, borderRadius: 4, overflow: 'hidden' }}>
+                  <View style={{ width: `${progressPct}%`, height: '100%', backgroundColor: colors.accent, borderRadius: 4 }} />
+                </View>
+              ) : null}
+            </Card>
+          </TouchableOpacity>
+        ) : (
+          <Card>
+            <Muted size={13}>
+              No performance targets set yet. Ask Kai to establish your targets, then your headline metric shows here.
+            </Muted>
+          </Card>
+        )}
 
-        <Text style={{ fontSize: 12, color: '#9ca3af', marginTop: 16 }}>
-          Trend history and race-weight target are in More.
-        </Text>
+        <TouchableOpacity onPress={() => router.push('/(tabs)/more/kpi-history')}>
+          <Muted style={{ marginTop: space.lg }}>Trend history is in More → KPI history ›</Muted>
+        </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   )
 }

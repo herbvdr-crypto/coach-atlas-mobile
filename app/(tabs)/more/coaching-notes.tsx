@@ -1,34 +1,31 @@
 import { Stack } from 'expo-router'
-import { ActivityIndicator, ScrollView, Text } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { ScrollView, Text } from 'react-native'
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
+import { colors, space } from '@/lib/theme'
+import { Screen, LoadingScreen, Card, Muted } from '@/components/ui'
 
 export default function CoachingNotesScreen() {
   const { state, loading } = useAthleteState()
   useRefreshOnFocus()
 
-  if (loading || !state) {
-    return (
-      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator />
-      </SafeAreaView>
-    )
-  }
+  if (loading || !state) return <LoadingScreen />
 
   const notes = state.profile?.coachingNotes
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }} edges={['bottom']}>
+    <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: 'Coaching notes' }} />
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
+      <ScrollView contentContainerStyle={{ padding: space.lg }}>
         {notes ? (
-          <Text style={{ fontSize: 14, color: '#111827', lineHeight: 21 }}>{notes}</Text>
+          <Card>
+            <Text style={{ fontSize: 14, color: colors.ink, lineHeight: 22 }}>{notes}</Text>
+          </Card>
         ) : (
-          <Text style={{ fontSize: 14, color: '#9ca3af', textAlign: 'center', marginTop: 40 }}>
+          <Muted size={14} style={{ textAlign: 'center', marginTop: 40 }}>
             No standing coaching notes yet. Your coach builds these up through conversation over time.
-          </Text>
+          </Muted>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   )
 }

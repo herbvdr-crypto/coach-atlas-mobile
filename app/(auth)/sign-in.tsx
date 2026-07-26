@@ -4,6 +4,7 @@ import { useRouter, type Href } from 'expo-router'
 import { useState } from 'react'
 import { Text, TextInput, TouchableOpacity, View, ActivityIndicator } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { colors } from '@/lib/theme'
 
 // ── Auth strategy note (Jul 2026) ───────────────────────────────
 // Google sign-in here is the NATIVE flow (Android Credential Manager /
@@ -119,17 +120,18 @@ export default function SignInScreen() {
   const busy = submitting || googleSubmitting
 
   return (
-    <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
-      <Text style={{ fontSize: 24, fontWeight: '600', marginBottom: 24 }}>Kaidenz</Text>
+    <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.bg }}>
+      <Text style={{ fontSize: 30, fontWeight: '800', letterSpacing: -0.5, color: colors.ink, marginBottom: 4 }}>
+        Kaidenz
+      </Text>
+      <Text style={{ fontSize: 14, color: colors.ink2, marginBottom: 28 }}>Your AI triathlon coach</Text>
 
       <TouchableOpacity
         onPress={onGoogleSignIn}
         disabled={busy}
         style={{
           backgroundColor: '#fff',
-          borderWidth: 1,
-          borderColor: '#d1d5db',
-          borderRadius: 8,
+          borderRadius: 10,
           padding: 14,
           alignItems: 'center',
           marginBottom: 20,
@@ -138,18 +140,19 @@ export default function SignInScreen() {
         {googleSubmitting ? (
           <ActivityIndicator color="#111827" />
         ) : (
-          <Text style={{ color: '#111827', fontWeight: '500' }}>Continue with Google</Text>
+          <Text style={{ color: '#111827', fontWeight: '600' }}>Continue with Google</Text>
         )}
       </TouchableOpacity>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 20 }}>
-        <View style={{ flex: 1, height: 1, backgroundColor: '#e5e7eb' }} />
-        <Text style={{ marginHorizontal: 10, color: '#9ca3af', fontSize: 12 }}>OR</Text>
-        <View style={{ flex: 1, height: 1, backgroundColor: '#e5e7eb' }} />
+        <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
+        <Text style={{ marginHorizontal: 10, color: colors.ink3, fontSize: 12 }}>OR</Text>
+        <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
       </View>
 
       <TextInput
         placeholder="Email"
+        placeholderTextColor={colors.ink3}
         autoCapitalize="none"
         keyboardType="email-address"
         value={email}
@@ -160,6 +163,7 @@ export default function SignInScreen() {
       {mode === 'password' && (
         <TextInput
           placeholder="Password"
+          placeholderTextColor={colors.ink3}
           secureTextEntry
           value={password}
           onChangeText={setPassword}
@@ -170,6 +174,7 @@ export default function SignInScreen() {
       {mode === 'code' && codeSent && (
         <TextInput
           placeholder="6-digit code from your email"
+          placeholderTextColor={colors.ink3}
           keyboardType="number-pad"
           value={code}
           onChangeText={setCode}
@@ -177,19 +182,19 @@ export default function SignInScreen() {
         />
       )}
 
-      {error ? <Text style={{ color: '#c0392b', marginBottom: 12 }}>{error}</Text> : null}
+      {error ? <Text style={{ color: '#FCA5A5', marginBottom: 12 }}>{error}</Text> : null}
 
       {mode === 'password' ? (
         <TouchableOpacity onPress={onSubmitPassword} disabled={busy} style={primaryBtn}>
-          {submitting ? <ActivityIndicator color="#fff" /> : <Text style={btnText}>Sign in</Text>}
+          {submitting ? <ActivityIndicator color="#08131F" /> : <Text style={btnText}>Sign in</Text>}
         </TouchableOpacity>
       ) : !codeSent ? (
         <TouchableOpacity onPress={onSendCode} disabled={busy} style={primaryBtn}>
-          {submitting ? <ActivityIndicator color="#fff" /> : <Text style={btnText}>Email me a sign-in code</Text>}
+          {submitting ? <ActivityIndicator color="#08131F" /> : <Text style={btnText}>Email me a sign-in code</Text>}
         </TouchableOpacity>
       ) : (
         <TouchableOpacity onPress={onVerifyCode} disabled={busy} style={primaryBtn}>
-          {submitting ? <ActivityIndicator color="#fff" /> : <Text style={btnText}>Verify & sign in</Text>}
+          {submitting ? <ActivityIndicator color="#08131F" /> : <Text style={btnText}>Verify & sign in</Text>}
         </TouchableOpacity>
       )}
 
@@ -198,7 +203,7 @@ export default function SignInScreen() {
         disabled={busy}
         style={{ marginTop: 16, alignItems: 'center' }}
       >
-        <Text style={{ color: '#6b7280', fontSize: 13 }}>
+        <Text style={{ color: colors.ink2, fontSize: 13 }}>
           {mode === 'password' ? 'No password? Email me a sign-in code' : 'Use password instead'}
         </Text>
       </TouchableOpacity>
@@ -208,17 +213,19 @@ export default function SignInScreen() {
 
 const inputStyle = {
   borderWidth: 1,
-  borderColor: '#d1d5db',
-  borderRadius: 8,
-  padding: 12,
+  borderColor: colors.line,
+  backgroundColor: colors.card,
+  color: colors.ink,
+  borderRadius: 10,
+  padding: 13,
   marginBottom: 12,
 }
 
 const primaryBtn = {
-  backgroundColor: '#111827',
-  borderRadius: 8,
+  backgroundColor: colors.accent,
+  borderRadius: 10,
   padding: 14,
   alignItems: 'center' as const,
 }
 
-const btnText = { color: '#fff', fontWeight: '500' as const }
+const btnText = { color: '#08131F', fontWeight: '700' as const }

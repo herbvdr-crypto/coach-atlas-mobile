@@ -19,6 +19,7 @@ import { sendChatMessage, updateActivePersona, fetchUsageStatus } from '@/lib/ap
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
 import { PersonaSheet } from '@/components/PersonaSheet'
 import { PERSONAS, type AnthropicMessage, type PersonaId } from '@/lib/types'
+import { colors } from '@/lib/theme'
 
 interface DisplayMessage {
   id: string
@@ -70,8 +71,8 @@ export default function ChatScreen() {
   // with no scroll-on-mount hacks. Data must therefore be newest-first.
   const invertedMessages = useMemo(() => [...messages].reverse(), [messages])
 
-  const handleSend = useCallback(async () => {
-    const text = input.trim()
+  const handleSend = useCallback(async (overrideText?: string) => {
+    const text = (typeof overrideText === 'string' ? overrideText : input).trim()
     if (!text || sending) return
 
     const userMsg: DisplayMessage = { id: `local-${Date.now()}`, role: 'user', text }
@@ -141,7 +142,7 @@ export default function ChatScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <View
         style={{
           flexDirection: 'row',
@@ -150,11 +151,25 @@ export default function ChatScreen() {
           paddingHorizontal: 16,
           paddingVertical: 10,
           borderBottomWidth: 1,
-          borderBottomColor: '#f0f0f0',
+          borderBottomColor: colors.line,
+          backgroundColor: colors.bgElevated,
         }}
       >
-        <Text style={{ fontSize: 18, fontWeight: '500' }}>{currentPersona.label}</Text>
+        <Text style={{ fontSize: 18, fontWeight: '700', color: colors.ink }}>{currentPersona.label}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <TouchableOpacity
+            onPress={() => handleSend("I'd like to give you some feedback.")}
+            disabled={sending}
+            hitSlop={8}
+            style={{
+              flexDirection: 'row', alignItems: 'center', gap: 4,
+              borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
+              borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, opacity: sending ? 0.5 : 1,
+            }}
+          >
+            <Ionicons name="chatbox-ellipses-outline" size={13} color={colors.accent} />
+            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.accent }}>Feedback</Text>
+          </TouchableOpacity>
           {usageStatus && (
             <TouchableOpacity
               onPress={() => setShowUsagePct((v) => !v)}
@@ -165,8 +180,8 @@ export default function ChatScreen() {
                 <Text
                   style={{
                     fontSize: 11,
-                    fontWeight: '500',
-                    color: usageStatus.isBlocked ? '#dc2626' : usageStatus.isWarning ? '#b45309' : '#6b7280',
+                    fontWeight: '600',
+                    color: usageStatus.isBlocked ? colors.danger : usageStatus.isWarning ? colors.warn : colors.ink2,
                   }}
                 >
                   {usageStatus.isBlocked ? 'Limit reached' : `${usageStatus.pctUsed}%`}
@@ -177,13 +192,13 @@ export default function ChatScreen() {
                   width: 7,
                   height: 7,
                   borderRadius: 4,
-                  backgroundColor: usageStatus.isBlocked ? '#dc2626' : usageStatus.isWarning ? '#f59e0b' : '#22c55e',
+                  backgroundColor: usageStatus.isBlocked ? colors.danger : usageStatus.isWarning ? colors.warn : colors.good,
                 }}
               />
             </TouchableOpacity>
           )}
           <TouchableOpacity onPress={() => setPersonaSheetOpen(true)} hitSlop={12}>
-            <Ionicons name="ellipsis-horizontal" size={20} color="#6b7280" />
+            <Ionicons name="ellipsis-horizontal" size={20} color={colors.ink2} />
           </TouchableOpacity>
         </View>
       </View>
@@ -203,34 +218,38 @@ export default function ChatScreen() {
             <View
               style={{
                 alignSelf: item.role === 'user' ? 'flex-end' : 'flex-start',
-                backgroundColor: item.role === 'user' ? '#111827' : '#f3f4f6',
-                borderRadius: 14,
-                paddingHorizontal: 12,
+                backgroundColor: item.role === 'user' ? colors.accent : colors.card,
+                borderWidth: item.role === 'user' ? 0 : 1,
+                borderColor: colors.line,
+                borderRadius: 16,
+                paddingHorizontal: 13,
                 paddingVertical: 10,
                 maxWidth: '82%',
               }}
             >
-              <Text style={{ color: item.role === 'user' ? '#fff' : '#111827', fontSize: 14 }}>{item.text}</Text>
+              <Text style={{ color: item.role === 'user' ? '#08131F' : colors.ink, fontSize: 14, lineHeight: 20 }}>
+                {item.text}
+              </Text>
             </View>
           )}
         />
 
         {sending && (
           <View style={{ paddingHorizontal: 16, paddingBottom: 4 }}>
-            <ActivityIndicator size="small" />
+            <ActivityIndicator size="small" color={colors.accent} />
           </View>
         )}
 
         {usageNotice !== null && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10,
-            marginHorizontal: 12, marginBottom: 6, backgroundColor: '#FFF8E7',
-            borderWidth: 1, borderColor: '#F5A62360', borderRadius: 10,
+            marginHorizontal: 12, marginBottom: 6, backgroundColor: 'rgba(245,166,35,0.10)',
+            borderWidth: 1, borderColor: 'rgba(245,166,35,0.35)', borderRadius: 10,
             paddingHorizontal: 12, paddingVertical: 8 }}>
-            <Text style={{ flex: 1, fontSize: 12.5, color: '#7A6420' }}>
+            <Text style={{ flex: 1, fontSize: 12.5, color: '#FBBF24' }}>
               You've used about {usageNotice}% of this month's fair-use allowance — it resets on the 1st.
             </Text>
             <Text onPress={() => { usageNoticeDismissed.current = true; setUsageNotice(null) }}
-              style={{ fontSize: 14, color: '#9A8440', paddingHorizontal: 4 }}>✕</Text>
+              style={{ fontSize: 14, color: '#FBBF24', paddingHorizontal: 4 }}>✕</Text>
           </View>
         )}
 
@@ -241,17 +260,21 @@ export default function ChatScreen() {
             gap: 8,
             padding: 12,
             borderTopWidth: 1,
-            borderTopColor: '#f0f0f0',
+            borderTopColor: colors.line,
+            backgroundColor: colors.bgElevated,
           }}
         >
           <TextInput
             value={input}
             onChangeText={setInput}
             placeholder={`Message ${currentPersona.label}`}
+            placeholderTextColor={colors.ink3}
             style={{
               flex: 1,
               borderWidth: 1,
-              borderColor: '#d1d5db',
+              borderColor: colors.line,
+              backgroundColor: colors.card,
+              color: colors.ink,
               borderRadius: 20,
               paddingHorizontal: 14,
               paddingVertical: 10,
@@ -259,19 +282,19 @@ export default function ChatScreen() {
             multiline
           />
           <TouchableOpacity
-            onPress={handleSend}
+            onPress={() => handleSend()}
             disabled={sending || !input.trim()}
             style={{
               width: 36,
               height: 36,
               borderRadius: 18,
-              backgroundColor: '#111827',
+              backgroundColor: colors.accent,
               alignItems: 'center',
               justifyContent: 'center',
               opacity: sending || !input.trim() ? 0.4 : 1,
             }}
           >
-            <Ionicons name="arrow-up" size={16} color="#fff" />
+            <Ionicons name="arrow-up" size={16} color="#08131F" />
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
