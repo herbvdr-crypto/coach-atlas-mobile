@@ -1,8 +1,9 @@
 import { useSignIn } from '@clerk/expo'
 import { useSignInWithGoogle } from '@clerk/expo/google'
+import { useSignInWithApple } from '@clerk/expo/apple'
 import { useRouter, type Href } from 'expo-router'
 import { useState } from 'react'
-import { Text, TextInput, TouchableOpacity, View, ActivityIndicator } from 'react-native'
+import { Text, TextInput, TouchableOpacity, View, ActivityIndicator, Platform } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { colors } from '@/lib/theme'
 
@@ -26,6 +27,9 @@ export default function SignInScreen() {
   // and signIn.finalize() replaces the old setActive() call.
   const { signIn, fetchStatus } = useSignIn()
   const { startGoogleAuthenticationFlow } = useSignInWithGoogle()
+  // Native Sign in with Apple — required by App Store guideline 4.8 because we
+  // offer Google. iOS-only (see the gated button below); hidden on Android.
+  const { startAppleAuthenticationFlow } = useSignInWithApple()
   const router = useRouter()
 
   const [mode, setMode] = useState<'password' | 'code'>('password')
@@ -35,6 +39,7 @@ export default function SignInScreen() {
   const [codeSent, setCodeSent] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [googleSubmitting, setGoogleSubmitting] = useState(false)
+  const [appleSubmitting, setAppleSubmitting] = useState(false)
   const submitting = fetchStatus === 'fetching'
 
   function clerkMessage(e: unknown, fallback: string): string {
@@ -110,6 +115,25 @@ export default function SignInScreen() {
     }
   }
 
+  async function onAppleSignIn() {
+    setError(null)
+    setAppleSubmitting(true)
+    try {
+      const { createdSessionId, setActive } = await startAppleAuthenticationFlow()
+      if (createdSessionId && setActive) {
+        await setActive({ session: createdSessionId })
+        // Do NOT navigate here — AuthGate reacts to isSignedIn flipping and
+        // owns the post-sign-in redirect (same contract as Google above).
+      }
+      // No createdSessionId without an error = user dismissed the Apple sheet.
+    } catch (err) {
+      const msg = clerkMessage(err, 'Apple sign-in failed')
+      if (!/cancel/i.test(msg)) setError(msg)
+    } finally {
+      setAppleSubmitting(false)
+    }
+  }
+
   function switchMode(next: 'password' | 'code') {
     setMode(next)
     setError(null)
@@ -117,7 +141,7 @@ export default function SignInScreen() {
     setCodeSent(false)
   }
 
-  const busy = submitting || googleSubmitting
+  const busy = submitting || googleSubmitting || appleSubmitting
 
   return (
     <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.bg }}>
@@ -143,6 +167,31 @@ export default function SignInScreen() {
           <Text style={{ color: '#111827', fontWeight: '600' }}>Continue with Google</Text>
         )}
       </TouchableOpacity>
+
+      {/* Sign in with Apple — iOS only (guideline 4.8). Hidden on Android,
+          where an Apple button makes no sense; web shows it via Clerk's
+          hosted components once the connection is enabled in the dashboard. */}
+      {Platform.OS === 'ios' && (
+        <TouchableOpacity
+          onPress={onAppleSignIn}
+          disabled={busy}
+          style={{
+            backgroundColor: '#000',
+            borderRadius: 10,
+            padding: 14,
+            alignItems: 'center',
+            marginBottom: 20,
+            borderWidth: 1,
+            borderColor: '#2A2A2A',
+          }}
+        >
+          {appleSubmitting ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={{ color: '#fff', fontWeight: '600' }}> Continue with Apple</Text>
+          )}
+        </TouchableOpacity>
+      )}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 20 }}>
         <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
