@@ -1,7 +1,7 @@
 import { useAuth, useUser } from '@clerk/expo'
 import { Stack } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import Constants from 'expo-constants'
 import { useAthleteState } from '@/context/AthleteStateContext'
 import { updateUnitPreference, deleteAccount } from '@/lib/api'
@@ -59,6 +59,8 @@ export default function SettingsScreen() {
   const [unit, setUnit] = useState<UnitPreference>('metric')
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deleteConfirmText, setDeleteConfirmText] = useState('')
 
   useEffect(() => {
     if (state?.profile?.unitPreference) setUnit(state.profile.unitPreference)
@@ -78,18 +80,10 @@ export default function SettingsScreen() {
     }
   }
 
-  function confirmDelete() {
-    Alert.alert(
-      'Delete account?',
-      'This permanently deletes your account and all your data — profile, sessions, plans, KPIs and chat history. This cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: runDelete },
-      ],
-    )
-  }
+  const deleteReady = deleteConfirmText.trim().toUpperCase() === 'DELETE' && !deleting
 
   async function runDelete() {
+    if (!deleteReady) return
     setDeleting(true)
     try {
       await deleteAccount(() => getToken())
@@ -127,31 +121,75 @@ export default function SettingsScreen() {
         </Card>
 
         <SectionLabel style={{ marginTop: space.xl, marginBottom: 10 }}>Danger zone</SectionLabel>
-        <TouchableOpacity
-          onPress={confirmDelete}
-          disabled={deleting}
-          activeOpacity={0.8}
-          style={{
-            borderWidth: 1,
-            borderColor: colors.danger,
-            borderRadius: 14,
-            padding: 16,
-            backgroundColor: 'rgba(239,68,68,0.06)',
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-          }}
-        >
-          {deleting ? (
-            <ActivityIndicator color={colors.danger} />
-          ) : (
-            <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 14 }}>Delete account</Text>
-          )}
-        </TouchableOpacity>
-        <Muted size={11} style={{ marginTop: 8 }}>
-          Permanently deletes your account and all your data. This can&apos;t be undone.
-        </Muted>
+        {!confirmingDelete ? (
+          <>
+            <TouchableOpacity
+              onPress={() => setConfirmingDelete(true)}
+              activeOpacity={0.8}
+              style={{
+                alignSelf: 'flex-start',
+                borderWidth: 1,
+                borderColor: '#3A2530',
+                borderRadius: 10,
+                paddingVertical: 9,
+                paddingHorizontal: 15,
+              }}
+            >
+              <Text style={{ color: '#EF6B6B', fontWeight: '600', fontSize: 13 }}>Delete account</Text>
+            </TouchableOpacity>
+            <Muted size={11} style={{ marginTop: 8 }}>
+              Permanently deletes your account and all your data. This can&apos;t be undone.
+            </Muted>
+          </>
+        ) : (
+          <Card style={{ borderColor: 'rgba(239,68,68,0.35)' }}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: colors.ink, marginBottom: 4 }}>
+              Permanently delete your account?
+            </Text>
+            <Text style={{ fontSize: 12.5, color: colors.ink2, lineHeight: 18, marginBottom: 12 }}>
+              This erases your profile, sessions, plans, KPIs and chat history. It cannot be undone. Type DELETE to confirm.
+            </Text>
+            <TextInput
+              value={deleteConfirmText}
+              onChangeText={setDeleteConfirmText}
+              placeholder="DELETE"
+              placeholderTextColor={colors.ink3}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={!deleting}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.line,
+                backgroundColor: colors.bg,
+                color: colors.ink,
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                marginBottom: 12,
+              }}
+            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TouchableOpacity
+                onPress={() => { setConfirmingDelete(false); setDeleteConfirmText('') }}
+                disabled={deleting}
+                style={{ flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingVertical: 11, alignItems: 'center' }}
+              >
+                <Text style={{ color: colors.ink2, fontWeight: '600' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={runDelete}
+                disabled={!deleteReady}
+                style={{ flex: 1, borderRadius: 10, paddingVertical: 11, alignItems: 'center', backgroundColor: deleteReady ? colors.danger : '#3A2530' }}
+              >
+                {deleting ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={{ color: deleteReady ? '#fff' : '#7A5560', fontWeight: '700' }}>Delete forever</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </Card>
+        )}
 
         <Muted style={{ marginTop: space.xl }}>
           Subscription management and notification preferences aren't available on mobile yet — manage those from the
