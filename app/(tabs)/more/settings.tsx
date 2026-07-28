@@ -1,10 +1,10 @@
 import { useAuth, useUser } from '@clerk/expo'
 import { Stack } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import Constants from 'expo-constants'
 import { useAthleteState } from '@/context/AthleteStateContext'
-import { updateUnitPreference } from '@/lib/api'
+import { updateUnitPreference, deleteAccount } from '@/lib/api'
 import type { UnitPreference } from '@/lib/types'
 import { colors, space } from '@/lib/theme'
 import { Screen, SectionLabel, Card, DetailRow, Muted } from '@/components/ui'
@@ -53,11 +53,12 @@ function Segmented({
 
 export default function SettingsScreen() {
   const { user } = useUser()
-  const { getToken } = useAuth()
+  const { getToken, signOut } = useAuth()
   const { state, refresh } = useAthleteState()
 
   const [unit, setUnit] = useState<UnitPreference>('metric')
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     if (state?.profile?.unitPreference) setUnit(state.profile.unitPreference)
@@ -74,6 +75,30 @@ export default function SettingsScreen() {
       setUnit(unit) // revert on failure
     } finally {
       setSaving(false)
+    }
+  }
+
+  function confirmDelete() {
+    Alert.alert(
+      'Delete account?',
+      'This permanently deletes your account and all your data — profile, sessions, plans, KPIs and chat history. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: runDelete },
+      ],
+    )
+  }
+
+  async function runDelete() {
+    setDeleting(true)
+    try {
+      await deleteAccount(() => getToken())
+      // Data + auth are gone server-side; sign out locally so AuthGate sends
+      // the user back to the sign-in screen.
+      await signOut()
+    } catch {
+      setDeleting(false)
+      Alert.alert('Could not delete account', 'Something went wrong. Please try again, or email support@kaidenz.ai.')
     }
   }
 
@@ -100,6 +125,33 @@ export default function SettingsScreen() {
         <Card>
           <DetailRow label="App version" value={Constants.expoConfig?.version ?? '—'} />
         </Card>
+
+        <SectionLabel style={{ marginTop: space.xl, marginBottom: 10 }}>Danger zone</SectionLabel>
+        <TouchableOpacity
+          onPress={confirmDelete}
+          disabled={deleting}
+          activeOpacity={0.8}
+          style={{
+            borderWidth: 1,
+            borderColor: colors.danger,
+            borderRadius: 14,
+            padding: 16,
+            backgroundColor: 'rgba(239,68,68,0.06)',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+          }}
+        >
+          {deleting ? (
+            <ActivityIndicator color={colors.danger} />
+          ) : (
+            <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 14 }}>Delete account</Text>
+          )}
+        </TouchableOpacity>
+        <Muted size={11} style={{ marginTop: 8 }}>
+          Permanently deletes your account and all your data. This can&apos;t be undone.
+        </Muted>
 
         <Muted style={{ marginTop: space.xl }}>
           Subscription management and notification preferences aren't available on mobile yet — manage those from the

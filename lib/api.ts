@@ -141,6 +141,12 @@ export function fetchUsageStatus(getToken: TokenGetter) {
   return authedFetch('/api/athlete/usage', getToken)
 }
 
+// POST /api/account/delete — permanently deletes the athlete's account and ALL
+// their data (irreversible). Required in-app by App Store 5.1.1(v) + Google Play.
+export function deleteAccount(getToken: TokenGetter) {
+  return authedFetch('/api/account/delete', getToken, { method: 'POST' })
+}
+
 // GET /api/athlete/kpi-history?metric=&limit= — historical data points for a
 // single KPI, newest-first. Used by the KPI trend view. `metric` must be one
 // of the server's VALID_METRICS (snake_case column names).
