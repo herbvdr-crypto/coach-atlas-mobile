@@ -1,7 +1,8 @@
 import { useAuth, useUser } from '@clerk/expo'
 import { Stack } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Alert, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import Constants from 'expo-constants'
 import { useAthleteState } from '@/context/AthleteStateContext'
 import { updateUnitPreference, deleteAccount } from '@/lib/api'
@@ -99,7 +100,15 @@ export default function SettingsScreen() {
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: 'Settings' }} />
-      <ScrollView contentContainerStyle={{ padding: space.lg }}>
+      {/* KeyboardAwareScrollView so the "type DELETE" field and its buttons —
+          which sit at the bottom of the page — scroll above the keyboard and
+          stay reachable when it opens (swipe down dismisses it). */}
+      <KeyboardAwareScrollView
+        contentContainerStyle={{ padding: space.lg }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        bottomOffset={24}
+      >
         <SectionLabel style={{ marginBottom: 10 }}>Preferences</SectionLabel>
         <Card>
           <Text style={{ fontSize: 13, color: colors.ink2, marginBottom: 10 }}>Units</Text>
@@ -195,7 +204,7 @@ export default function SettingsScreen() {
           Subscription management and notification preferences aren't available on mobile yet — manage those from the
           web app for now.
         </Muted>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   )
 }
