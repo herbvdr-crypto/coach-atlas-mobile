@@ -2,9 +2,9 @@ import { ClerkProvider, useAuth } from '@clerk/expo'
 import { tokenCache } from '@clerk/expo/token-cache'
 import { Slot, useRouter, useSegments } from 'expo-router'
 import { useEffect } from 'react'
-import { View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context'
 import { AthleteStateProvider } from '@/context/AthleteStateContext'
 import { colors } from '@/lib/theme'
 
@@ -45,7 +45,11 @@ function AuthGate() {
 
 export default function RootLayout() {
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    // SafeAreaProvider must wrap the whole app: every screen's <Screen>/<SafeAreaView>
+    // reads its insets from here. Passing initialWindowMetrics gives correct insets on
+    // the very first frame, so on Android's mandatory edge-to-edge (SDK 54) content
+    // never renders under the status/navigation bars or jumps once measured.
+    <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ backgroundColor: colors.bg }}>
       {/* Light glyphs for the dark surface. */}
       <StatusBar style="light" />
       <KeyboardProvider>
@@ -55,6 +59,6 @@ export default function RootLayout() {
           </AthleteStateProvider>
         </ClerkProvider>
       </KeyboardProvider>
-    </View>
+    </SafeAreaProvider>
   )
 }

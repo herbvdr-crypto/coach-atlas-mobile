@@ -25,7 +25,7 @@ export default function ProfileScreen() {
   const initial = (profile?.name ?? '?').trim().charAt(0).toUpperCase() || '?'
 
   return (
-    <Screen>
+    <Screen edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: space.lg }}>
         <ScreenTitle>Profile</ScreenTitle>
 

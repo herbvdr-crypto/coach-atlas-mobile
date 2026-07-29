@@ -60,7 +60,7 @@ export default function MoreScreen() {
   if (loading || !state) return <LoadingScreen />
 
   return (
-    <Screen>
+    <Screen edges={['top']}>
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView contentContainerStyle={{ padding: space.lg }}>
         <ScreenTitle>More</ScreenTitle>

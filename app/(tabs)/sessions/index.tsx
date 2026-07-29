@@ -89,7 +89,7 @@ export default function SessionsScreen() {
     .slice(0, 8)
 
   return (
-    <Screen>
+    <Screen edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: space.lg }}>
         <ScreenTitle>Sessions</ScreenTitle>
 

@@ -92,7 +92,7 @@ export default function KpisScreen() {
   const progressPct = master && cur != null && tgt && tgt > 0 ? Math.max(0, Math.min(100, Math.round((cur / tgt) * 100))) : null
 
   return (
-    <Screen>
+    <Screen edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: space.lg }}>
         <ScreenTitle>KPIs</ScreenTitle>
 

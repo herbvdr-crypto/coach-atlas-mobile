@@ -13,7 +13,7 @@ import {
 // mandatory edge-to-edge (adjustResize no longer applies). This drop-in
 // replacement tracks the keyboard natively on both platforms.
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { sendChatMessage, updateActivePersona, fetchUsageStatus } from '@/lib/api'
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
@@ -30,6 +30,7 @@ interface DisplayMessage {
 export default function ChatScreen() {
   const { getToken } = useAuth()
   const { state, refresh } = useAthleteState()
+  const insets = useSafeAreaInsets()
   useRefreshOnFocus()
 
   const [personaId, setPersonaId] = useState<PersonaId>('kai')
@@ -142,7 +143,10 @@ export default function ChatScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+    // Bottom is intentionally excluded: this screen sits inside the tab
+    // navigator, whose tab bar already reserves the bottom safe-area inset.
+    // Applying it here too double-spaced the input bar above the tab bar.
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}>
       <View
         style={{
           flexDirection: 'row',
@@ -206,7 +210,11 @@ export default function ChatScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior="padding"
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+        // Offset = the distance from the screen top to the top of this view
+        // (top safe-area inset + the custom header height ≈ 44). Deriving it
+        // from the real inset keeps the input correctly placed above the
+        // keyboard on every iPhone size instead of a one-device magic number.
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
       >
         <FlatList
           ref={listRef}

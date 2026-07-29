@@ -91,7 +91,7 @@ export default function SessionDetailScreen() {
   const tgtSummary = targetsSummary(session.targets, unit)
 
   return (
-    <Screen>
+    <Screen edges={['top']}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: space.lg, gap: 12 }}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={12}>

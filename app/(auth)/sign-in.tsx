@@ -5,6 +5,7 @@ import { useRouter, type Href } from 'expo-router'
 import { useState } from 'react'
 import { Text, TextInput, TouchableOpacity, View, ActivityIndicator, Platform } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import { colors } from '@/lib/theme'
 
 // ── Auth strategy note (Jul 2026) ───────────────────────────────
@@ -144,7 +145,21 @@ export default function SignInScreen() {
   const busy = submitting || googleSubmitting || appleSubmitting
 
   return (
-    <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.bg }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      {/* KeyboardAwareScrollView (a) auto-scrolls the focused field above the
+          keyboard, (b) lets the user scroll down to reach the submit button
+          when the keyboard is up, and (c) dismisses the keyboard on a downward
+          drag — the number-pad code field has no return key otherwise, which is
+          how users got stuck with the keyboard covering the button.
+          flexGrow:1 + justifyContent:center keeps the form vertically centred
+          when the keyboard is closed, preserving the original look. */}
+      <KeyboardAwareScrollView
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        bottomOffset={24}
+        showsVerticalScrollIndicator={false}
+      >
       <Text style={{ fontSize: 30, fontWeight: '800', letterSpacing: -0.5, color: colors.ink, marginBottom: 4 }}>
         Kaidenz
       </Text>
@@ -256,6 +271,7 @@ export default function SignInScreen() {
           {mode === 'password' ? 'No password? Email me a sign-in code' : 'Use password instead'}
         </Text>
       </TouchableOpacity>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   )
 }
