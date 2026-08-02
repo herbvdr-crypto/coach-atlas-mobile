@@ -7,7 +7,7 @@ import { fetchSessionsRange } from '@/lib/api'
 import type { TrainingSession } from '@/lib/types'
 import { colors, space, disciplineColor } from '@/lib/theme'
 import { Screen, SectionLabel, Card, Muted } from '@/components/ui'
-import { sessionState } from '@/lib/session-state'
+import { athleteBadge, sessionState } from '@/lib/session-state'
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -81,13 +81,13 @@ export default function CalendarScreen() {
       <ScrollView contentContainerStyle={{ padding: space.lg }}>
         {/* Month header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-          <TouchableOpacity onPress={() => shift(-1)} hitSlop={12}>
+          <TouchableOpacity onPress={() => shift(-1)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Previous month">
             <Ionicons name="chevron-back" size={22} color={colors.accent} />
           </TouchableOpacity>
           <Text style={{ fontSize: 17, fontWeight: '800', color: colors.ink }}>
             {MONTHS[month]} {year}
           </Text>
-          <TouchableOpacity onPress={() => shift(1)} hitSlop={12}>
+          <TouchableOpacity onPress={() => shift(1)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Next month">
             <Ionicons name="chevron-forward" size={22} color={colors.accent} />
           </TouchableOpacity>
         </View>
@@ -115,6 +115,9 @@ export default function CalendarScreen() {
                 key={dIso}
                 onPress={() => setSelected(dIso)}
                 activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`${d.toDateString()}${dayS.length ? `, ${dayS.length} session${dayS.length === 1 ? '' : 's'}` : ''}`}
+                accessibilityState={{ selected: isSel }}
                 style={{
                   width: `${100 / 7}%`,
                   aspectRatio: 1,
@@ -172,11 +175,15 @@ export default function CalendarScreen() {
         ) : (
           selectedSessions.map((s) => {
             const disc = disciplineColor(s.discipline)
+            // DECISION #2: the athlete sees the collapsed badge, never the rich coach label.
+            const badge = athleteBadge(sessionState(s, todayIso))
             return (
               <TouchableOpacity
                 key={s.id}
                 activeOpacity={0.7}
                 onPress={() => router.push(`/(tabs)/sessions/${s.id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`${s.title ?? s.discipline}, ${badge}`}
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
@@ -198,7 +205,7 @@ export default function CalendarScreen() {
                 {/* The derived label, not a guess from one boolean. `isPlanned ? …`
                     printed "Done" for every row that was not still planned — including
                     a session that was skipped, missed or moved to another day. */}
-                <Text style={{ fontSize: 11.5, color: colors.ink3 }}>{sessionState(s, todayIso).label}</Text>
+                <Text style={{ fontSize: 11.5, color: colors.ink3 }}>{badge}</Text>
                 <Ionicons name="chevron-forward" size={14} color={colors.ink3} />
               </TouchableOpacity>
             )

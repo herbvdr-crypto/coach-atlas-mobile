@@ -26,6 +26,11 @@ interface DisplayMessage {
   id: string
   role: 'user' | 'assistant'
   text: string
+  /** R12: true for client-generated bubbles (error copy, local fallbacks). Shown in the
+   *  thread but NEVER sent back to /api/chat as conversation history — an outage message
+   *  posted as an assistant turn becomes something the coach believes IT said, and it
+   *  will apologise for or build on a message it never produced. */
+  localOnly?: boolean
 }
 
 export default function ChatScreen() {
@@ -91,10 +96,13 @@ export default function ChatScreen() {
 
     try {
       // Build the Anthropic-format message list from display history.
-      const anthropicMessages: AnthropicMessage[] = [...messages, userMsg].map((m) => ({
-        role: m.role,
-        content: m.text,
-      }))
+      // R12: client-generated bubbles (localOnly) never travel — see DisplayMessage.
+      const anthropicMessages: AnthropicMessage[] = [...messages, userMsg]
+        .filter((m) => !m.localOnly)
+        .map((m) => ({
+          role: m.role,
+          content: m.text,
+        }))
 
       const data = await sendChatMessage(() => getToken(), anthropicMessages, personaId)
 
@@ -105,7 +113,12 @@ export default function ChatScreen() {
       const textBlock = data.content?.find((b: { type: string }) => b.type === 'text')
       const replyText = textBlock?.text ?? '✓ Done'
 
-      setMessages((prev) => [...prev, { id: `assistant-${Date.now()}`, role: 'assistant', text: replyText }])
+      setMessages((prev) => [...prev, {
+        id: `assistant-${Date.now()}`, role: 'assistant', text: replyText,
+        // R12: the '✓ Done' fallback is app copy, not model output — display it, never
+        // replay it into the model's history as words the coach said.
+        localOnly: textBlock?.text == null,
+      }])
 
       // A tool call may have changed profile/KPIs/sessions — refresh
       // the shared state so other tabs stay current.
@@ -128,10 +141,13 @@ export default function ChatScreen() {
           ? 'Your trial has ended. Manage your subscription from the Kaidenz website, then come back here — all your training data is safe.'
           : status === 429
           ? 'Easy — a few too many messages at once. Give it a moment and try again.'
+          : (e as Error)?.name === 'AbortError'
+          ? "That took too long and the request was cut off — the coach may still have finished and saved a reply. Pull down to refresh the conversation before resending."
           : "Couldn't reach the coach. Check your connection and try again."
       setMessages((prev) => [
         ...prev,
-        { id: `error-${Date.now()}`, role: 'assistant', text },
+        // R12: localOnly — this is app copy, not the coach speaking.
+        { id: `error-${Date.now()}`, role: 'assistant', text, localOnly: true },
       ])
     } finally {
       setSending(false)
@@ -298,6 +314,8 @@ export default function ChatScreen() {
           <TouchableOpacity
             onPress={() => handleSend()}
             disabled={sending || !input.trim()}
+            accessibilityRole="button"
+            accessibilityLabel="Send message"
             style={{
               width: 36,
               height: 36,

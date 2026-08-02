@@ -6,7 +6,7 @@ import { colors, space, disciplineColor } from '@/lib/theme'
 import { formatDistance, formatPace } from '@/lib/units'
 import type { UnitPreference } from '@/lib/types'
 import { Screen, LoadingScreen, DetailRow, Pill, Card } from '@/components/ui'
-import { sessionState, localTodayISO } from '@/lib/session-state'
+import { athleteBadge, sessionState, localTodayISO } from '@/lib/session-state'
 
 // Split the prose `structure` into readable steps. The coach writes it in a
 // parser grammar with clauses separated by ". " (e.g. "Warm-up 15min. 8×90s
@@ -95,7 +95,12 @@ export default function SessionDetailScreen() {
     <Screen edges={['top']}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: space.lg, gap: 12 }}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={12}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
         <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: disc }} />
@@ -116,7 +121,8 @@ export default function SessionDetailScreen() {
         ) : null}
 
         <DetailRow label="Date" value={new Date(session.date + 'T12:00:00').toDateString()} />
-        <DetailRow label="Status" value={derived.label} />
+        {/* DECISION #2: the athlete sees the collapsed badge, never the rich coach label. */}
+        <DetailRow label="Status" value={athleteBadge(derived)} />
         <DetailRow label="Discipline" value={session.discipline} />
         <DetailRow label="Duration" value={session.durationMinutes ? `${session.durationMinutes} min` : ''} />
         <DetailRow label="Distance" value={session.distanceKm ? formatDistance(session.distanceKm, unit) : ''} />

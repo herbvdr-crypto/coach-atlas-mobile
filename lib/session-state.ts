@@ -51,6 +51,8 @@ export type StateInput = {
   skip_intent?: boolean | null;     skipIntent?: boolean | null
   do_intent?: boolean | null;       doIntent?: boolean | null
   skip_outcome?: string | null;     skipOutcome?: string | null
+  skip_reconciled?: boolean | null; skipReconciled?: boolean | null
+  skip_reason?: string | null;      skipReason?: string | null
   was_planned?: boolean | null;     wasPlanned?: boolean | null
   completed_as_planned?: boolean | null; completedAsPlanned?: boolean | null
   rescheduled_to?: string | null;   rescheduledTo?: string | null
@@ -155,6 +157,19 @@ export function deriveSessionState(s: StateInput, todayISO: string): DerivedStat
       reason: 'Something outside the athlete\'s control prevented it. Explained; adapt around it.',
       needsResolution: false, countsAsMissed: true, countsAsDone: false,
     }
+    // B2 (R2) — mirror of web state.ts: an athlete-ASKED skip carries skip_reconciled
+    // (and usually skip_reason) but never skip_outcome; it is settled, never chased.
+    const reconciled = pick(s.skip_reconciled, s.skipReconciled) ?? false
+    if (reconciled) {
+      const why = pick(s.skip_reason, s.skipReason)
+      return {
+        state: 'SKIPPED_DELIBERATE', label: 'Skipped',
+        reason: why
+          ? `Athlete asked for this skip — settled at the time: ${why}`
+          : 'Athlete asked for this skip; settled at the time. Do not chase it — watch the pattern, not the instance.',
+        needsResolution: false, countsAsMissed: true, countsAsDone: false,
+      }
+    }
     return {
       state: 'SKIPPED_NO_SHOW', label: 'Skipped',
       reason: 'The day passed without this being done and the reason is NOT yet known. Unknown must not be read as chosen — ask.',
@@ -245,6 +260,19 @@ function serverDecided(s: StateInput): DerivedState | null {
     countsAsMissed: d.countsAsMissed,
     countsAsDone: d.countsAsDone,
   }
+}
+
+// DECISION #2 (binding): the athlete-facing badge collapses to Upcoming / Logged /
+// Skipped (+ Race / Rest day / Archived / Moved). Mirror of the web athleteBadge —
+// keep the two in sync. countsAsDone/countsAsMissed are the collapse keys.
+export function athleteBadge(d: { state: string; label: string; countsAsDone: boolean; countsAsMissed: boolean }): string {
+  if (d.state === 'RACE_EVENT') return 'Race'
+  if (d.state === 'REST') return 'Rest day'
+  if (d.state === 'ARCHIVED') return 'Archived'
+  if (d.countsAsDone) return 'Logged'
+  if (d.countsAsMissed) return 'Skipped'
+  if (d.state === 'MOVED_AWAY') return 'Moved'
+  return 'Upcoming'
 }
 
 /** The four ways a session can look on a screen. Mirrors the web's sessionStatus(). */

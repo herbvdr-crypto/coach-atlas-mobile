@@ -80,6 +80,7 @@ export default function MoreScreen() {
           onPress={() => router.push('/(tabs)/more/coaching-notes')}
         />
         <MenuRow icon="time-outline" label="KPI history" onPress={() => router.push('/(tabs)/more/kpi-history')} />
+        <MenuRow icon="help-circle-outline" label="Help" onPress={() => router.push('/(tabs)/more/help')} />
         <MenuRow icon="settings-outline" label="Settings" onPress={() => router.push('/(tabs)/more/settings')} />
         <MenuRow icon="log-out-outline" label="Sign out" danger onPress={() => signOut()} />
       </ScrollView>

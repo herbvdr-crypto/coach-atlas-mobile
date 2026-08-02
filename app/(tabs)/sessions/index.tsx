@@ -5,7 +5,7 @@ import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContex
 import type { TrainingSession } from '@/lib/types'
 import { colors, space, disciplineColor, statusStyle } from '@/lib/theme'
 import { Screen, ScreenTitle, LoadingScreen, SectionLabel, Muted, Pill } from '@/components/ui'
-import { sessionState, sessionUiStatus, isStillToCome, hasHappened, localTodayISO } from '@/lib/session-state'
+import { athleteBadge, sessionState, sessionUiStatus, isStillToCome, hasHappened, localTodayISO } from '@/lib/session-state'
 
 function SessionRow({ session, today, onPress }: { session: TrainingSession; today: string; onPress: () => void }) {
   // ONE derivation, shared with the coach — see lib/session-state.ts. This row used to
@@ -19,10 +19,14 @@ function SessionRow({ session, today, onPress }: { session: TrainingSession; tod
   const status = sessionUiStatus(derived)
   const likelySkip = derived.state === 'LIKELY_SKIP'
   const disc = disciplineColor(session.discipline)
+  // DECISION #2: the athlete sees the collapsed badge, never the rich coach label.
+  const badge = athleteBadge(derived)
   return (
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={`${session.title ?? session.discipline}, ${new Date(session.date + 'T12:00:00').toDateString()}, ${badge}`}
       style={{
         backgroundColor: colors.card,
         borderRadius: 12,
@@ -59,11 +63,11 @@ function SessionRow({ session, today, onPress }: { session: TrainingSession; tod
       {status === 'completed' ? (
         <Ionicons name="checkmark-circle" size={20} color={colors.good} />
       ) : status === 'missed' ? (
-        <Pill label={derived.label} fg={statusStyle.warning.fg} bg={statusStyle.warning.bg} border={statusStyle.warning.border} />
+        <Pill label={badge} fg={statusStyle.warning.fg} bg={statusStyle.warning.bg} border={statusStyle.warning.border} />
       ) : status === 'skipped' ? (
-        <Pill label={derived.label} fg={statusStyle.neutral.fg} bg={statusStyle.neutral.bg} border={statusStyle.neutral.border} />
+        <Pill label={badge} fg={statusStyle.neutral.fg} bg={statusStyle.neutral.bg} border={statusStyle.neutral.border} />
       ) : likelySkip ? (
-        <Pill label={derived.label} fg={statusStyle.warning.fg} bg={statusStyle.warning.bg} border={statusStyle.warning.border} />
+        <Pill label={badge} fg={statusStyle.warning.fg} bg={statusStyle.warning.bg} border={statusStyle.warning.border} />
       ) : (
         <Ionicons name="chevron-forward" size={16} color={colors.ink3} />
       )}

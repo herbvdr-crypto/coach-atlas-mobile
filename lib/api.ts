@@ -32,6 +32,12 @@ export class ApiError extends Error {
   }
 }
 
+// R12: RN fetch has no default timeout, so a stalled connection hung the chat spinner
+// forever while the server (300s budget) finished and persisted a reply the athlete
+// never saw. Abort just past the server's own ceiling: the client never gives up on a
+// turn the server is still legitimately working on, but can no longer hang indefinitely.
+const REQUEST_TIMEOUT_MS = 310_000
+
 async function authedFetch(
   path: string,
   getToken: TokenGetter,
@@ -40,14 +46,22 @@ async function authedFetch(
   const token = await getToken()
   if (!token) throw new Error('Not authenticated')
 
-  const res = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...init.headers,
-    },
-  })
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...init.headers,
+      },
+    })
+  } finally {
+    clearTimeout(timeout)
+  }
 
   if (!res.ok) {
     // Deliberate blocks (429 usage/rate limit, 402 subscription gate)
@@ -172,4 +186,13 @@ export async function fetchSessionsRange(
     getToken,
   )
   return (data?.sessions ?? []) as TrainingSession[]
+}
+
+// GET /api/help — the athlete-facing help corpus (B9.b). The same topics the
+// coach answers from in chat, rendered by the More -> Help screen.
+export type HelpTopic = { id: string; title: string; body: string }
+
+export async function fetchHelpTopics(getToken: TokenGetter): Promise<HelpTopic[]> {
+  const data = await authedFetch('/api/help', getToken)
+  return (data?.topics ?? []) as HelpTopic[]
 }
