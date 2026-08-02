@@ -2,6 +2,8 @@
 // Kept in sync by hand — mobile has no server code of its own,
 // it only calls the existing Next.js API routes.
 
+import type { ServerDerivedState } from './session-state'
+
 export type Discipline =
   | 'swim'
   | 'bike'
@@ -36,8 +38,13 @@ export type SessionIntent =
   | 'race_simulation'
   | 'brick'
 
-export type TargetPriority = 'primary' | 'build' | 'maintain' | 'protect'
-export type TrendDirection = 'up' | 'down' | 'flat'
+// THE VOCABULARY THE SERVER ACTUALLY EMITS — the enums on set_athlete_targets, stored
+// verbatim as JSONB and returned unchanged. Mobile had invented its own shorter words
+// ('primary', 'up'/'down'/'flat'), so there was no value the server could send that
+// mobile understood: every real trend fell through to the red down arrow and the
+// athlete's primary focus was badged "Maintain".
+export type TargetPriority = 'primary_focus' | 'build' | 'maintain' | 'protect'
+export type TrendDirection = 'improving' | 'declining' | 'stable' | 'new' | 'watch'
 
 export interface GeoLocation {
   name: string
@@ -126,6 +133,24 @@ export interface TrainingSession {
   skipped?: boolean
   // Set 24: reversible intent-to-skip a future session (stays planned; amber).
   skipIntent?: boolean
+  // The rest of the lifecycle. /api/athlete/state selects the whole row and camel-cases
+  // it, so these were always in the payload — leaving them off the type is how mobile
+  // ended up deriving a session's state from the three flags it happened to know about.
+  // Without skipOutcome a settled skip is indistinguishable from an unexplained no-show;
+  // without rescheduledTo a session that was moved reads as one that was missed.
+  doIntent?: boolean | null
+  skipOutcome?: string | null
+  rescheduledTo?: string | null
+  rescheduledFrom?: string | null
+  archivedAt?: string | null
+  brickId?: string | null
+  brickLeg?: number | null
+  linkType?: string | null
+  // The server's own answer for this row, shipped beside the raw booleans so that no
+  // client re-decides what the coach has already been told (D14). /api/athlete/state
+  // nests it here; /api/athlete/sessions?format=full sends the same six values flat as
+  // state/stateLabel/stateReason/... — lib/session-state.ts reads either shape.
+  displayState?: ServerDerivedState | null
   wasPlanned: boolean | null
   completedAsPlanned: boolean | null
   durationMinutes: number | null
@@ -158,19 +183,30 @@ export interface KPIHistoryEntry {
 }
 
 // ── Personal Targets (nested structure) ───────────────────────
+// FIELD NAMES FROM THE ACTUAL STORED SHAPE, not from what this file wished were there.
+// These objects are written verbatim by the set_athlete_targets tool and read back as
+// raw JSONB — the server does not camel-case the inner keys — so the tool schema is the
+// contract: a master metric is `is_master_metric` and a gate's date is `target_date`.
+// Reading the camelCase spelling returned undefined for every athlete on record, which
+// is why the ★ never appeared on mobile and no decision gate ever showed its date. Both
+// spellings are declared so a payload that ever does arrive camel-cased still renders.
 export interface KPITargetMetric {
   name: string
   current: string | null
   target: string | null
   unit: string | null
-  trend: TrendDirection | null
-  isMasterMetric: boolean
+  // Stored as written; TrendDirection lists what the server can emit today, but this is
+  // an unvalidated JSONB value and the display must survive a word it has never seen.
+  trend: string | null
+  is_master_metric?: boolean
+  isMasterMetric?: boolean
   note: string | null
 }
 export interface KPITargetCategory {
   id: string
   label: string
-  priority: TargetPriority
+  // See TargetPriority for the values the server emits; widened for the same reason.
+  priority: string
   summary: string | null
   metrics: KPITargetMetric[]
 }
@@ -180,7 +216,8 @@ export interface Guardrail {
 }
 export interface DecisionGate {
   name: string
-  targetDate: string | null
+  target_date?: string | null
+  targetDate?: string | null
   description: string
 }
 export interface KPITargets {

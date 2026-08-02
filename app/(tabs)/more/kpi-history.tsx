@@ -22,8 +22,14 @@ const METRICS: { key: string; label: string; unit: string; color: string; lowerI
 // numbers parse as-is. Returns null if unparseable.
 function toNumber(v: string): number | null {
   const s = v.trim()
-  const pace = s.match(/^(\d+):(\d{2})$/)
-  if (pace) return parseInt(pace[1], 10) * 60 + parseInt(pace[2], 10)
+  // Anchored ^(\d+):(\d{2})$ matched only a bare "5:30". Real stored values carry
+  // units and decimals -- "5:30/km", "1:39.5", "1:55 per 100" -- so every one of them
+  // fell through to parseFloat, which reads "5:30/km" as 5 and "1:55 per 100" as 1.
+  // Run threshold pace then plotted as flat across a real 5:30 -> 5:15 -> 5:30
+  // movement, and the swim spark drew one spike with everything else pinned to the
+  // floor. Find the mm:ss ANYWHERE in the string, and allow fractional seconds.
+  const pace = s.match(/(\d+):(\d{2}(?:\.\d+)?)/)
+  if (pace) return parseInt(pace[1], 10) * 60 + parseFloat(pace[2])
   const n = parseFloat(s)
   return Number.isFinite(n) ? n : null
 }

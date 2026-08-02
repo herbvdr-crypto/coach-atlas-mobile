@@ -19,6 +19,7 @@ import { sendChatMessage, updateActivePersona, fetchUsageStatus } from '@/lib/ap
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
 import { PersonaSheet } from '@/components/PersonaSheet'
 import { PERSONAS, type AnthropicMessage, type PersonaId } from '@/lib/types'
+import { isMachineTurn } from '@/lib/machine-turns'
 import { colors } from '@/lib/theme'
 
 interface DisplayMessage {
@@ -57,10 +58,15 @@ export default function ChatScreen() {
     if (!state) return
     setPersonaId(state.profile?.activePersonaId ?? 'kai')
     const hydrated = state.history
-      .filter((t) => typeof t.content === 'string')
-      // Legacy system-marker rows ("[Updating your profile: ...]" etc.) are
-      // bookkeeping, not conversation — the web client hides them too.
-      .filter((t) => !/^\[(Updating your profile|Uploading|System)/i.test((t.content as string).trim()))
+      // Machine-written rows (a FIT upload, a batch upload, a plan added or removed, a
+      // profile write, a [SYSTEM: …] primer) are bookkeeping, not conversation. The
+      // test lives in lib/machine-turns.ts; it used to be a regex here that knew three
+      // of the prefixes, so an upload notice was drawn as the athlete's own message and
+      // then handed back to the coach as something they had said. Dropping them here also
+      // keeps them out of the history posted to /api/chat, which is built from these
+      // same messages. Empty turns go too: they render as a blank bubble and carry
+      // nothing for the coach to read.
+      .filter((t) => typeof t.content === 'string' && t.content.trim() !== '' && !isMachineTurn(t.content))
       .map((t) => ({ id: t.id, role: t.role, text: t.content }))
     setMessages(hydrated)
   }, [state])

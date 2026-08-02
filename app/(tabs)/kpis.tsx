@@ -8,13 +8,25 @@ import { colors, space, tnum, tint } from '@/lib/theme'
 import { Screen, ScreenTitle, Card, LoadingScreen, Muted } from '@/components/ui'
 
 // Pick the athlete's headline metric: the master metric inside the highest-
-// priority (primary) category, falling back to any master metric, then the
-// first metric of the first category. Returns null when no targets exist.
+// priority category, falling back to any master metric, then the first metric of the
+// first category. Returns null when no targets exist.
+//
+// Both halves of this were reading words the server does not use. The priority the
+// server writes is `primary_focus`, so it scored -1 here — sorting ahead of the ranked
+// values by accident rather than by rank, and taking every unrecognised category with
+// it. And a master metric is stored as `is_master_metric`, so the search never matched
+// and the headline was simply whichever metric happened to come first.
 function primaryMetric(categories: { priority: string; metrics: KPITargetMetric[] }[]): KPITargetMetric | null {
-  const order = ['primary', 'build', 'maintain', 'protect']
-  const sorted = [...categories].sort((a, b) => order.indexOf(a.priority) - order.indexOf(b.priority))
+  const order = ['primary_focus', 'build', 'maintain', 'protect']
+  // A word this build does not know goes LAST, never first: it is not evidence of
+  // importance, only of a vocabulary that has moved on.
+  const rank = (p: string) => {
+    const i = order.indexOf(String(p ?? '').toLowerCase())
+    return i === -1 ? order.length : i
+  }
+  const sorted = [...categories].sort((a, b) => rank(a.priority) - rank(b.priority))
   for (const c of sorted) {
-    const master = c.metrics.find((m) => m.isMasterMetric)
+    const master = c.metrics.find((m) => m.is_master_metric ?? m.isMasterMetric)
     if (master) return master
   }
   return sorted[0]?.metrics[0] ?? null

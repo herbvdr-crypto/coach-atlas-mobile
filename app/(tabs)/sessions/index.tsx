@@ -5,11 +5,19 @@ import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContex
 import type { TrainingSession } from '@/lib/types'
 import { colors, space, disciplineColor, statusStyle } from '@/lib/theme'
 import { Screen, ScreenTitle, LoadingScreen, SectionLabel, Muted, Pill } from '@/components/ui'
+import { sessionState, sessionUiStatus, isStillToCome, hasHappened, localTodayISO } from '@/lib/session-state'
 
-function SessionRow({ session, onPress }: { session: TrainingSession; onPress: () => void }) {
-  const skipped = session.skipped === true
-  const likelySkip = !skipped && session.skipIntent === true
-  const done = !skipped && (!session.isPlanned || session.completedAsPlanned !== null)
+function SessionRow({ session, today, onPress }: { session: TrainingSession; today: string; onPress: () => void }) {
+  // ONE derivation, shared with the coach — see lib/session-state.ts. This row used to
+  // read done as `!isPlanned || completedAsPlanned !== null` while the four-week
+  // completion screen read it as `!isPlanned` and the calendar as a bare `isPlanned`:
+  // three rules for one question, so the same session could be a green tick here and
+  // uncounted there. The derived state also distinguishes what those flags cannot —
+  // "Logged (modified)" from "Logged", "Missed" from "Skipped", a moved session from an
+  // abandoned one.
+  const derived = sessionState(session, today)
+  const status = sessionUiStatus(derived)
+  const likelySkip = derived.state === 'LIKELY_SKIP'
   const disc = disciplineColor(session.discipline)
   return (
     <TouchableOpacity
@@ -27,7 +35,9 @@ function SessionRow({ session, onPress }: { session: TrainingSession; onPress: (
         justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 8,
-        opacity: skipped ? 0.55 : likelySkip ? 0.75 : 1,
+        // A missed session keeps full weight: it is the one row on this screen that
+        // still needs something from the athlete, so it must not fade into history.
+        opacity: status === 'skipped' ? 0.55 : likelySkip ? 0.75 : 1,
       }}
     >
       {/* flex:1 + numberOfLines keeps long titles from pushing the
@@ -43,12 +53,17 @@ function SessionRow({ session, onPress }: { session: TrainingSession; onPress: (
           {new Date(session.date + 'T12:00:00').toDateString()}
         </Text>
       </View>
-      {skipped ? (
-        <Pill label="Skipped" fg={statusStyle.neutral.fg} bg={statusStyle.neutral.bg} border={statusStyle.neutral.border} />
-      ) : likelySkip ? (
-        <Pill label="Likely skip" fg={statusStyle.warning.fg} bg={statusStyle.warning.bg} border={statusStyle.warning.border} />
-      ) : done ? (
+      {/* The badge says what the derived state says, in the derived state's own words.
+          "Missed" carries the warning style because it is unresolved and the coach will
+          ask about it; a settled skip is history and reads neutral. */}
+      {status === 'completed' ? (
         <Ionicons name="checkmark-circle" size={20} color={colors.good} />
+      ) : status === 'missed' ? (
+        <Pill label={derived.label} fg={statusStyle.warning.fg} bg={statusStyle.warning.bg} border={statusStyle.warning.border} />
+      ) : status === 'skipped' ? (
+        <Pill label={derived.label} fg={statusStyle.neutral.fg} bg={statusStyle.neutral.bg} border={statusStyle.neutral.border} />
+      ) : likelySkip ? (
+        <Pill label={derived.label} fg={statusStyle.warning.fg} bg={statusStyle.warning.bg} border={statusStyle.warning.border} />
       ) : (
         <Ionicons name="chevron-forward" size={16} color={colors.ink3} />
       )}
@@ -63,27 +78,28 @@ export default function SessionsScreen() {
 
   if (loading || !state) return <LoadingScreen />
 
-  // Device-LOCAL calendar day (en-CA = YYYY-MM-DD) — the UTC version put
-  // early-morning sessions on the wrong side of Upcoming/Past for any
-  // athlete east of UTC (F10.4 family).
-  const today = new Date().toLocaleDateString('en-CA')
+  // Device-LOCAL calendar day — the UTC version put early-morning sessions on the
+  // wrong side of Upcoming/Past for any athlete east of UTC (F10.4 family).
+  const today = localTodayISO()
   // DATE-FIRST bucketing (Set 24): a session's section follows its DATE, never
   // its status. A future-dated session stays under its date (Upcoming) whatever
   // its flags; only what has actually happened (completed / skipped today or
   // earlier) sits in Past. Fixes the "future skip shown in Past" defect.
+  // What "has actually happened" means is the derived state's call, not this screen's.
   const completed = state.sessions
     .filter((s) => {
-      if (s.date < today) return true                                  // any past date -> Past
-      if (s.date === today) return !s.isPlanned || s.skipped === true  // done or skipped today
-      return false                                                     // future never Past
+      if (s.date < today) return true                              // any past date -> Past
+      if (s.date === today) return hasHappened(sessionState(s, today))  // done or skipped today
+      return false                                                 // future never Past
     })
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 8)
   const upcoming = state.sessions
     .filter((s) => {
-      if (s.skipped === true) return false             // terminal skip is history, never upcoming
-      if (s.date >= today) return s.isPlanned           // future/today planned (incl. skip_intent)
-      return false
+      if (s.date < today) return false                             // yesterday is never upcoming
+      // Still ahead of them: not done, not missed, not moved away, not archived.
+      // A likely-skip stays here — it is reversible until its day passes.
+      return isStillToCome(sessionState(s, today))
     })
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 8)
@@ -98,13 +114,13 @@ export default function SessionsScreen() {
           <Muted style={{ marginBottom: 8 }}>Nothing scheduled yet.</Muted>
         ) : (
           upcoming.map((s) => (
-            <SessionRow key={s.id} session={s} onPress={() => router.push(`/(tabs)/sessions/${s.id}`)} />
+            <SessionRow key={s.id} session={s} today={today} onPress={() => router.push(`/(tabs)/sessions/${s.id}`)} />
           ))
         )}
 
         <SectionLabel style={{ marginTop: space.lg, marginBottom: 10 }}>Past</SectionLabel>
         {completed.map((s) => (
-          <SessionRow key={s.id} session={s} onPress={() => router.push(`/(tabs)/sessions/${s.id}`)} />
+          <SessionRow key={s.id} session={s} today={today} onPress={() => router.push(`/(tabs)/sessions/${s.id}`)} />
         ))}
 
         <Muted style={{ marginTop: space.lg }}>

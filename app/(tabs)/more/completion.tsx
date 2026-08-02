@@ -7,6 +7,7 @@ import type { TrainingSession } from '@/lib/types'
 import { colors, space, tint } from '@/lib/theme'
 import { Screen, LoadingScreen, Card, Muted } from '@/components/ui'
 import { Ring } from '@/components/Ring'
+import { sessionState, localTodayISO } from '@/lib/session-state'
 
 const DISCIPLINES: { key: 'swim' | 'bike' | 'run'; label: string; color: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'swim', label: 'Swim', color: colors.swim, icon: 'water' },
@@ -30,9 +31,15 @@ interface DiscAgg {
   totalMins: number
   doneCount: number
   totalCount: number
+  // Not done, and how many of those the athlete has never explained. The server keeps
+  // the same split (buildComplianceContext) because they are different facts: a skip
+  // the athlete asked for is reconciled and needs nothing further, while a silent
+  // no-show is an open question. Both are work that did not happen.
+  missedCount: number
+  unexplainedCount: number
 }
 function emptyAgg(): DiscAgg {
-  return { doneMins: 0, totalMins: 0, doneCount: 0, totalCount: 0 }
+  return { doneMins: 0, totalMins: 0, doneCount: 0, totalCount: 0, missedCount: 0, unexplainedCount: 0 }
 }
 function frac(a: DiscAgg): number {
   if (a.totalMins > 0) return Math.min(1, a.doneMins / a.totalMins)
@@ -54,6 +61,7 @@ export default function CompletionScreen() {
       return d
     })
     const sessions: TrainingSession[] = state?.sessions ?? []
+    const today = localTodayISO()
 
     return starts.map((start, i) => {
       const startIso = isoDate(start)
@@ -61,20 +69,38 @@ export default function CompletionScreen() {
       end.setDate(end.getDate() + 6)
       const byDisc: Record<string, DiscAgg> = { swim: emptyAgg(), bike: emptyAgg(), run: emptyAgg() }
 
+      // A SKIPPED SESSION STAYS IN THE DENOMINATOR. This loop began `if (s.skipped)
+      // continue`, which deleted the prescription along with the session: an athlete who
+      // was given four rides and did two, skipping the other two, was shown 100%. That is
+      // not a rounding error, it is the gauge reporting the opposite of what happened —
+      // and it disagreed with the coach, who counts every session whose day has passed
+      // (buildComplianceContext) and separates the reason from the fact. Work that was
+      // prescribed and not done belongs in the total; only the numerator is for work done.
+      //
+      // The denominator is the WHOLE week's prescribed volume, including sessions still
+      // ahead of today, because that is what this gauge says it shows: the share of the
+      // week's plan completed so far. It therefore fills up as the current week does.
       for (const s of sessions) {
-        if (s.skipped) continue
         const key = String(s.discipline)
         if (!byDisc[key]) continue // only swim/bike/run
         if (isoDate(mondayOf(s.date)) !== startIso) continue
+        const d = sessionState(s, today)
+        // Nothing was prescribed by these rows: an archived session is invisible
+        // everywhere, a session moved to another day is counted on the day it moved TO,
+        // and a race event row is the event whose legs are the sessions.
+        if (d.state === 'ARCHIVED' || d.state === 'MOVED_AWAY' || d.state === 'RACE_EVENT') continue
         const mins = s.durationMinutes ?? 0
-        const done = !s.isPlanned // completed (not still planned)
         const agg = byDisc[key]
         agg.totalMins += mins
         agg.totalCount += 1
-        if (done) {
+        if (d.countsAsDone) {
           agg.doneMins += mins
           agg.doneCount += 1
+        } else if (d.countsAsMissed) {
+          agg.missedCount += 1
+          if (d.needsResolution) agg.unexplainedCount += 1
         }
+        // Anything else is still to come — in the denominator, not yet in either count.
       }
 
       const overall = emptyAgg()
@@ -83,6 +109,8 @@ export default function CompletionScreen() {
         overall.totalMins += byDisc[k].totalMins
         overall.doneCount += byDisc[k].doneCount
         overall.totalCount += byDisc[k].totalCount
+        overall.missedCount += byDisc[k].missedCount
+        overall.unexplainedCount += byDisc[k].unexplainedCount
       }
 
       const label = i === 0 ? 'This week' : i === 1 ? 'Last week' : `${i} weeks ago`
@@ -183,13 +211,25 @@ export default function CompletionScreen() {
               >
                 {doneHrs}h{complete ? ' ✓' : ''}
               </Text>
+
+              {/* What did not happen, and how much of it is still unexplained. The two
+                  are separate facts — a skip the athlete asked for is settled, an
+                  unexplained one is the coach's next question — and neither of them
+                  used to be visible here at all. */}
+              {w.overall.missedCount > 0 ? (
+                <Text style={{ fontSize: 11.5, marginTop: 3, textAlign: 'center', color: colors.ink3 }}>
+                  {w.overall.missedCount} not done
+                  {w.overall.unexplainedCount > 0 ? ` · ${w.overall.unexplainedCount} not yet explained` : ''}
+                </Text>
+              ) : null}
             </Card>
           )
         })}
 
         <Muted style={{ marginTop: space.sm }}>
-          Each gauge shows the share of that week's planned volume you completed, by discipline. Skipped sessions are
-          excluded.
+          Each gauge shows the share of that week's planned volume you completed, by discipline. A session you skipped
+          still counts toward the week's plan, so the figure is what you did against what was asked for — the same way
+          your coach counts it.
         </Muted>
       </ScrollView>
     </Screen>

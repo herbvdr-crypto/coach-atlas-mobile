@@ -3,7 +3,7 @@ import { useSignInWithGoogle } from '@clerk/expo/google'
 import { useSignInWithApple } from '@clerk/expo/apple'
 import { useRouter, type Href } from 'expo-router'
 import { useState } from 'react'
-import { Text, TextInput, TouchableOpacity, View, ActivityIndicator, Platform } from 'react-native'
+import { Text, TextInput, TouchableOpacity, View, ActivityIndicator, Platform, Linking } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import { colors } from '@/lib/theme'
@@ -271,6 +271,26 @@ export default function SignInScreen() {
           {mode === 'password' ? 'No password? Email me a sign-in code' : 'Use password instead'}
         </Text>
       </TouchableOpacity>
+
+      {/* SIGN-UP IS WEB-ONLY. Accounts are created on kaidenz.ai — onboarding, plan
+          selection and the first coaching pass all happen there. Without saying so, a new
+          user arrives at a sign-in screen with no way forward and no explanation. */}
+      <View style={{ marginTop: 28, paddingTop: 18, borderTopWidth: 1, borderTopColor: colors.line }}>
+        <Text style={{ color: colors.ink3, fontSize: 13, textAlign: 'center', lineHeight: 19 }}>
+          New to Kaidenz? Accounts are created on the web.
+        </Text>
+        <TouchableOpacity
+          onPress={() => Linking.openURL('https://kaidenz.ai')}
+          style={{ marginTop: 8, alignItems: 'center' }}
+        >
+          <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>
+            Sign up at kaidenz.ai
+          </Text>
+        </TouchableOpacity>
+        <Text style={{ color: colors.ink3, fontSize: 12, textAlign: 'center', marginTop: 8, lineHeight: 17 }}>
+          Set up your profile and plan there first, then sign in here.
+        </Text>
+      </View>
       </KeyboardAwareScrollView>
     </SafeAreaView>
   )

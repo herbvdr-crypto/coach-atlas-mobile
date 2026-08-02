@@ -6,6 +6,7 @@ import { colors, space, disciplineColor } from '@/lib/theme'
 import { formatDistance, formatPace } from '@/lib/units'
 import type { UnitPreference } from '@/lib/types'
 import { Screen, LoadingScreen, DetailRow, Pill, Card } from '@/components/ui'
+import { sessionState, localTodayISO } from '@/lib/session-state'
 
 // Split the prose `structure` into readable steps. The coach writes it in a
 // parser grammar with clauses separated by ". " (e.g. "Warm-up 15min. 8×90s
@@ -80,11 +81,11 @@ export default function SessionDetailScreen() {
   }
 
   const disc = disciplineColor(session.discipline)
-  const statusText = session.skipped
-    ? 'Skipped (deliberately not done)'
-    : session.isPlanned
-    ? 'Planned'
-    : 'Completed'
+  // The same derivation the list, the calendar and the coach use. Read from the raw
+  // flags, this screen called every skip "deliberately not done" — including the ones
+  // whose reason has never been established, which is precisely the distinction the
+  // coach is going to ask the athlete about.
+  const derived = sessionState(session, localTodayISO())
 
   const unit = state.profile?.unitPreference ?? 'metric'
   const steps = session.structure ? structureSteps(session.structure) : []
@@ -115,16 +116,26 @@ export default function SessionDetailScreen() {
         ) : null}
 
         <DetailRow label="Date" value={new Date(session.date + 'T12:00:00').toDateString()} />
-        <DetailRow label="Status" value={statusText} />
+        <DetailRow label="Status" value={derived.label} />
         <DetailRow label="Discipline" value={session.discipline} />
         <DetailRow label="Duration" value={session.durationMinutes ? `${session.durationMinutes} min` : ''} />
         <DetailRow label="Distance" value={session.distanceKm ? formatDistance(session.distanceKm, unit) : ''} />
         <DetailRow label="RPE" value={session.rpe ? String(session.rpe) : ''} />
         <DetailRow label="Sleep" value={session.sleepHours ? `${session.sleepHours} h` : ''} />
         <DetailRow label="HRV (morning)" value={session.hrvMorning ? String(session.hrvMorning) : ''} />
+        {/* Only meaningful where there WAS a prescription to compare against. On a
+            session nothing was planned for, "completed as planned: Yes" is an answer to
+            a question nobody asked — the same stray flag that once had the coach
+            reporting a deviation from a plan that never existed. */}
         <DetailRow
           label="Completed as planned"
-          value={session.completedAsPlanned === null ? '' : session.completedAsPlanned ? 'Yes' : 'Partial match'}
+          value={
+            derived.state === 'COMPLETED' || derived.state === 'PARTIAL'
+              ? session.completedAsPlanned === false
+                ? 'Partial match'
+                : 'Yes'
+              : ''
+          }
         />
 
         {steps.length > 0 && (

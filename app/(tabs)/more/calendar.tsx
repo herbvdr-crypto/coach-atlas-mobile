@@ -7,6 +7,7 @@ import { fetchSessionsRange } from '@/lib/api'
 import type { TrainingSession } from '@/lib/types'
 import { colors, space, disciplineColor } from '@/lib/theme'
 import { Screen, SectionLabel, Card, Muted } from '@/components/ui'
+import { sessionState } from '@/lib/session-state'
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -194,7 +195,10 @@ export default function CalendarScreen() {
                 <Text style={{ fontSize: 14, color: colors.ink, fontWeight: '600', flex: 1 }} numberOfLines={1}>
                   {s.title ?? s.discipline}
                 </Text>
-                <Text style={{ fontSize: 11.5, color: colors.ink3 }}>{s.isPlanned ? 'Planned' : 'Done'}</Text>
+                {/* The derived label, not a guess from one boolean. `isPlanned ? …`
+                    printed "Done" for every row that was not still planned — including
+                    a session that was skipped, missed or moved to another day. */}
+                <Text style={{ fontSize: 11.5, color: colors.ink3 }}>{sessionState(s, todayIso).label}</Text>
                 <Ionicons name="chevron-forward" size={14} color={colors.ink3} />
               </TouchableOpacity>
             )
