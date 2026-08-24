@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { sendChatMessage, updateActivePersona, fetchUsageStatus } from '@/lib/api'
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
 import { PersonaSheet } from '@/components/PersonaSheet'
+import { CoachText } from '@/components/CoachText'
 import { PERSONAS, type AnthropicMessage, type PersonaId } from '@/lib/types'
 import { isMachineTurn } from '@/lib/machine-turns'
 import { colors } from '@/lib/theme'
@@ -257,9 +258,21 @@ export default function ChatScreen() {
                 maxWidth: '82%',
               }}
             >
-              <Text style={{ color: item.role === 'user' ? '#08131F' : colors.ink, fontSize: 14, lineHeight: 20 }}>
-                {item.text}
-              </Text>
+              {/* ops.queue 127: the coach writes **bold** in 104 of 188 replies and this
+                  bubble printed the asterisks — it is the reply in App Store screenshot 01.
+                  ONLY THE COACH'S SIDE GOES THROUGH THE PARSER. The athlete's own message is
+                  drawn exactly as they typed it: if someone writes **maybe** to mean they are
+                  unsure, that is their sentence and the app does not restyle it. */}
+              {item.role === 'assistant' ? (
+                <CoachText
+                  text={item.text}
+                  style={{ color: colors.ink, fontSize: 14, lineHeight: 20 }}
+                />
+              ) : (
+                <Text style={{ color: '#08131F', fontSize: 14, lineHeight: 20 }}>
+                  {item.text}
+                </Text>
+              )}
             </View>
           )}
         />
