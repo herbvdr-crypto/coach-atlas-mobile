@@ -19,6 +19,7 @@ import { sendChatMessage, updateActivePersona, fetchUsageStatus } from '@/lib/ap
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
 import { PersonaSheet } from '@/components/PersonaSheet'
 import { CoachText } from '@/components/CoachText'
+import { MicButton } from '@/components/MicButton'
 import { PERSONAS, type AnthropicMessage, type PersonaId } from '@/lib/types'
 import { isMachineTurn } from '@/lib/machine-turns'
 import { colors } from '@/lib/theme'
@@ -57,6 +58,30 @@ export default function ChatScreen() {
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const listRef = useRef<FlatList>(null)
+
+  // ── DICTATION (ops.tasks 139) ───────────────────────────────────────────────────────────
+  // The microphone writes into this composer and NOTHING ELSE. It never calls handleSend.
+  // `dictationBase` is whatever was already typed when the athlete tapped the microphone, so
+  // dictating after typing appends rather than wiping what they wrote. Partial results
+  // rewrite the tail on every event, which is why the base has to be held separately.
+  const dictationBase = useRef('')
+  const handleDictationStart = useCallback(() => {
+    dictationBase.current = input.trim() ? `${input.trim()} ` : ''
+  }, [input])
+  const handleTranscript = useCallback((text: string, isFinal: boolean) => {
+    const combined = `${dictationBase.current}${text}`
+    setInput(combined)
+    // A final result closes that utterance: it becomes the base so the next one is appended
+    // rather than overwriting it. `continuous` means several finals arrive per dictation.
+    if (isFinal) dictationBase.current = combined.endsWith(' ') ? combined : `${combined} `
+  }, [])
+  const handleDictationError = useCallback((message: string) => {
+    // R12: localOnly — this is app copy, not the coach speaking.
+    setMessages((prev) => [
+      ...prev,
+      { id: `mic-${Date.now()}`, role: 'assistant', text: message, localOnly: true },
+    ])
+  }, [])
 
   // Hydrate from conversation_history on mount — this is what makes
   // chat continuous with whatever was last said on web.
@@ -323,6 +348,17 @@ export default function ChatScreen() {
               paddingVertical: 10,
             }}
             multiline
+          />
+          {/*
+            ops.tasks 139. Sits BEFORE the send button on purpose: the athlete speaks, reads
+            what appeared, then reaches for send. The microphone cannot send — it only writes
+            into the TextInput above.
+          */}
+          <MicButton
+            disabled={sending}
+            onStart={handleDictationStart}
+            onTranscript={handleTranscript}
+            onError={handleDictationError}
           />
           <TouchableOpacity
             onPress={() => handleSend()}
