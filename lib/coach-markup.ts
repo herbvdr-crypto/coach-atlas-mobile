@@ -53,6 +53,12 @@ export type Block =
   | { kind: 'paragraph'; spans: Span[] }
   | { kind: 'bullets'; items: Span[][] }
   | { kind: 'numbers'; items: Span[][] }
+  /**
+   * A table. `header` is one row of cells, `rows` is zero or more. Each cell is its own run
+   * of spans, so bold inside a cell is still bold. ADDED 26 Aug 2026 — see TABLE_ROW below
+   * for the production measurement that put it here.
+   */
+  | { kind: 'table'; header: Span[][]; rows: Span[][][] }
 
 /**
  * A line that opens a bullet. Allows up to three leading spaces (more is a code block in
@@ -63,6 +69,38 @@ export type Block =
 const BULLET_LINE = /^ {0,3}[-*•][ \t]+(.*)$/
 /** `1. `, `2) ` and so on. The number is captured and re-rendered by the surface, not printed. */
 const NUMBER_LINE = /^ {0,3}(\d{1,3})[.)][ \t]+(.*)$/
+
+/**
+ * A TABLE ROW, AND THE RULE THAT STOPS A SENTENCE BECOMING ONE.
+ *
+ * The scope note at the top of this file said tables were out because the coach had never
+ * written one. Re-measured 26 Aug 2026 against 214 assistant turns: headings 0, links 0,
+ * code fences 0, block quotes 0 — still — but TABLES 1. conversation_history
+ * 28610ff4-1e8a-4206-a783-fc792698e57a, 2 Aug, is Vincent's whole training week drawn as a
+ * markdown table, and every surface printed it as a wall of pipes and dashes. That is queue
+ * 127 exactly, on the form in that reply carrying the most content. So this is added on the
+ * same terms as the rest of the file: measured first, and narrow.
+ *
+ * A pipe is an ordinary character in a coaching sentence — "Hold 250w | 165bpm" — so a row
+ * of pipes is NOT enough. A table is only a table when the coach also wrote the separator
+ * row, which is the one line in markdown that exists solely to tell a parser where the
+ * columns are. Without it the lines stay paragraph text, pipes and all, which is the rule
+ * this file already obeys everywhere else: when in doubt, print what the coach wrote.
+ */
+const TABLE_ROW = /^ {0,3}\|(.+)\|[ \t]*$/
+/** `|---|---|`, `|:--|--:|`. Only pipes, dashes, colons and spaces, and at least one dash. */
+const TABLE_SEP = /^ {0,3}\|[ \t:|-]*-[ \t:|-]*\|[ \t]*$/
+
+/**
+ * The cells of one row. The outer pipes are the fence, not a cell, so the capture between
+ * them is what gets split. Cells are trimmed — the padding in `| Mon   | Swim |` is the
+ * coach lining the source up, not something the athlete is meant to read.
+ */
+function tableCells(line: string): string[] {
+  const m = TABLE_ROW.exec(line)
+  if (!m) return []
+  return m[1].split('|').map(c => c.trim())
+}
 
 /**
  * THE THREE EMPHASIS FORMS, IN PRIORITY ORDER, AS ONE ALTERNATION.
@@ -155,7 +193,29 @@ export function parseCoachMarkup(text: string): Block[] {
     para = []
   }
 
-  for (const raw of String(text ?? '').split('\n')) {
+  const lines = String(text ?? '').split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]
+
+    // A table, and only when the separator row is there to say so AND it declares the same
+    // number of columns as the header. A mismatch means this is not the shape it looks like,
+    // and the lines fall through to paragraph text unchanged.
+    if (TABLE_ROW.test(raw) && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])) {
+      const header = tableCells(raw)
+      if (tableCells(lines[i + 1]).length === header.length) {
+        flushPara()
+        const rows: Span[][][] = []
+        let j = i + 2
+        for (; j < lines.length; j++) {
+          if (!TABLE_ROW.test(lines[j]) || TABLE_SEP.test(lines[j])) break
+          rows.push(tableCells(lines[j]).map(c => parseInline(c)))
+        }
+        blocks.push({ kind: 'table', header: header.map(c => parseInline(c)), rows })
+        i = j - 1
+        continue
+      }
+    }
+
     const bullet = BULLET_LINE.exec(raw)
     if (bullet) {
       flushPara()
@@ -189,13 +249,15 @@ export function parseCoachMarkup(text: string): Block[] {
  * text would disagree about what the coach said.
  */
 export function coachTextToPlain(text: string): string {
+  const cells = (row: Span[][]) => row.map(c => c.map(s => s.text).join('')).join(' · ')
   return parseCoachMarkup(text)
-    .map(b =>
-      b.kind === 'paragraph'
-        ? b.spans.map(s => s.text).join('')
-        : b.items.map((it, i) =>
-            (b.kind === 'numbers' ? `${i + 1}. ` : '• ') + it.map(s => s.text).join(''),
-          ).join('\n'),
-    )
+    .map(b => {
+      if (b.kind === 'paragraph') return b.spans.map(s => s.text).join('')
+      // A table read aloud is its rows. The pipes and the dashes were never words.
+      if (b.kind === 'table') return [b.header, ...b.rows].map(cells).join('\n')
+      return b.items.map((it, i) =>
+        (b.kind === 'numbers' ? `${i + 1}. ` : '• ') + it.map(s => s.text).join(''),
+      ).join('\n')
+    })
     .join('\n')
 }

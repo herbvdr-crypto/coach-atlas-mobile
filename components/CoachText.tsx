@@ -56,6 +56,50 @@ export function CoachText({ text, style }: { text: string; style?: any }) {
       if (b.kind === 'paragraph') {
         return React.createElement(Text, { key: `b${bi}`, style }, ...spans(b.spans, `b${bi}`))
       }
+      /**
+       * A TABLE. React Native has no <table>, so it is a View per row and a Text per cell,
+       * every cell flex:1 so the columns line up down the block. The header row is bold and
+       * carries the only rule on the block — it is the line that says "Mon" belongs to Day
+       * and "1h" to Duration, and without it an athlete's week is a column of numbers.
+       *
+       * accessibilityRole 'header' on the header cells is the phone's equivalent of <th>:
+       * it is what VoiceOver reads out. Colour and size are inherited from `style`, the same
+       * way emphasis is, so the coach bubble and the athlete bubble each keep their own ink.
+       */
+      if (b.kind === 'table') {
+        const cellRow = (cells: Span[][], key: string, header: boolean) =>
+          React.createElement(
+            View,
+            {
+              key,
+              style: {
+                flexDirection: 'row' as const,
+                alignItems: 'flex-start' as const,
+                borderBottomWidth: header ? 1 : 0,
+                borderBottomColor: 'rgba(128,128,128,0.45)',
+                paddingBottom: header ? 3 : 0,
+                marginBottom: header ? 3 : 1,
+              },
+            },
+            ...cells.map((cell, ci) =>
+              React.createElement(
+                Text,
+                {
+                  key: `${key}c${ci}`,
+                  accessibilityRole: header ? ('header' as const) : undefined,
+                  style: [style, { flex: 1, paddingRight: 8, fontWeight: header ? ('700' as const) : undefined }],
+                },
+                ...spans(cell, `${key}c${ci}`),
+              ),
+            ),
+          )
+        return React.createElement(
+          View,
+          { key: `b${bi}`, style: { marginVertical: 6 } },
+          cellRow(b.header, `b${bi}h`, true),
+          ...b.rows.map((row, ri) => cellRow(row, `b${bi}r${ri}`, false)),
+        )
+      }
       return React.createElement(
         View,
         { key: `b${bi}`, style: { marginVertical: 2 } },

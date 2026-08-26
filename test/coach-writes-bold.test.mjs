@@ -42,7 +42,13 @@ const here = dirname(fileURLToPath(import.meta.url))
 /** Every character the surface will draw, markers excluded. */
 const drawn = (text) =>
   parseCoachMarkup(text)
-    .flatMap((b) => (b.kind === 'paragraph' ? b.spans : b.items.flat()))
+    .flatMap((b) =>
+      b.kind === 'paragraph'
+        ? b.spans
+        : b.kind === 'table'
+          ? [b.header, ...b.rows].flat(2)
+          : b.items.flat(),
+    )
     .map((s) => s.text)
     .join('\n')
 
@@ -148,6 +154,91 @@ test('the plain-text form comes from the same parse as the drawn form', () => {
   assert.ok(plain.includes('Warm-up (~400m)'))
 })
 
+
+// ── THE WEEK THE COACH DREW AS A TABLE ────────────────────────────────────────────────────
+/**
+ * ADDED 26 Aug 2026. The 24 Aug scope decision said tables were out because the coach had
+ * never written one. Re-measured against 214 assistant turns: headings 0, links 0, code 0,
+ * block quotes 0 — still — and TABLES 1. conversation_history
+ * 28610ff4-1e8a-4206-a783-fc792698e57a, 2 Aug, is Vincent's whole training week as a
+ * markdown table, printed on the phone as a wall of pipes and dashes. Same defect, worst
+ * form: it is the answer to the question he asked.
+ *
+ * The web suite asserts the same cases against its own copy of the parser. If either copy
+ * drifts, one of the two suites goes red.
+ */
+const VINCENT_WEEK =
+  "**Here's what I'd suggest we build toward:**\n\n" +
+  '| Day | Session | ~Duration |\n' +
+  '|-----|---------|-----------|\n' +
+  '| Mon | Swim | 1h |\n' +
+  '| Tue | Bike (gym) | 1h |\n' +
+  '| Wed | Run 5km + **calf work** | 1h |'
+
+test("the coach's week is a table, and no pipe or dash is ever drawn", () => {
+  const blocks = parseCoachMarkup(VINCENT_WEEK)
+  const table = blocks.find((b) => b.kind === 'table')
+  assert.ok(table, `no table block: ${JSON.stringify(blocks).slice(0, 300)}`)
+
+  const text = drawn(VINCENT_WEEK)
+  assert.ok(!text.includes('|'), text)
+  assert.ok(!text.includes('---'), text)
+
+  assert.equal(table.header.length, 3)
+  assert.equal(table.rows.length, 3)
+  assert.deepEqual(
+    table.header.map((c) => c.map((s) => s.text).join('')),
+    ['Day', 'Session', '~Duration'],
+  )
+  assert.deepEqual(
+    table.rows.map((r) => r.map((c) => c.map((s) => s.text).join(''))),
+    [
+      ['Mon', 'Swim', '1h'],
+      ['Tue', 'Bike (gym)', '1h'],
+      ['Wed', 'Run 5km + calf work', '1h'],
+    ],
+  )
+})
+
+test('bold inside a cell is still emphasis, not printed asterisks', () => {
+  const table = parseCoachMarkup(VINCENT_WEEK).find((b) => b.kind === 'table')
+  const wed = table.rows[2][1]
+  assert.ok(wed.some((s) => s.bold && s.text === 'calf work'), JSON.stringify(wed))
+  assert.ok(!wed.some((s) => s.text.includes('*')), JSON.stringify(wed))
+})
+
+test('the sentence above the table is still its own paragraph', () => {
+  const blocks = parseCoachMarkup(VINCENT_WEEK)
+  assert.equal(blocks[0].kind, 'paragraph')
+  assert.ok(blocks[0].spans.some((s) => s.bold && s.text.includes('build toward')))
+})
+
+// WHEN IN DOUBT, PRINT WHAT THE COACH WROTE.
+test('a pipe inside a sentence is not a table', () => {
+  const blocks = parseCoachMarkup('Hold 250w | 165bpm on the bike and do not chase the number.')
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].kind, 'paragraph')
+  assert.ok(drawn('Hold 250w | 165bpm on the bike.').includes('250w | 165bpm'))
+})
+
+test('pipes with no separator row are left alone rather than guessed into a table', () => {
+  const blocks = parseCoachMarkup('| Day | Session |\n| Mon | Swim |')
+  assert.ok(!blocks.some((b) => b.kind === 'table'), JSON.stringify(blocks).slice(0, 200))
+  assert.ok(drawn('| Day | Session |\n| Mon | Swim |').includes('| Day | Session |'))
+})
+
+test('a separator declaring a different number of columns is not trusted', () => {
+  const blocks = parseCoachMarkup('| Day | Session | Duration |\n|---|---|\n| Mon | Swim | 1h |')
+  assert.ok(!blocks.some((b) => b.kind === 'table'), JSON.stringify(blocks).slice(0, 200))
+})
+
+test('the plain-text form of a table is its rows, with the pipes gone', () => {
+  const plain = coachTextToPlain(VINCENT_WEEK)
+  assert.ok(!plain.includes('|'), plain)
+  assert.ok(plain.includes('Day · Session · ~Duration'), plain)
+  assert.ok(plain.includes('Wed · Run 5km + calf work · 1h'), plain)
+})
+
 // ── THE WIRING: THE WEAKER CHECK, SAID SO OUT LOUD ────────────────────────────────────────
 test('the chat bubble renders the reply through CoachText, and not raw', () => {
   const src = readFileSync(join(here, '..', 'app', '(tabs)', 'chat.tsx'), 'utf8')
@@ -166,4 +257,11 @@ test('the chat bubble renders the reply through CoachText, and not raw', () => {
     `${raw} raw draws of item.text found; expected exactly 1 (the athlete's own bubble)`,
   )
   assert.match(src, /item\.role === 'assistant' \? \([\s\S]{0,200}?<CoachText/)
+})
+
+test('the phone renderer draws a table block, and does not fall through to the list branch', () => {
+  const src = readFileSync(join(here, '..', 'components', 'CoachText.tsx'), 'utf8')
+  assert.match(src, /b\.kind === 'table'/)
+  assert.match(src, /b\.header/)
+  assert.match(src, /b\.rows\.map/)
 })
