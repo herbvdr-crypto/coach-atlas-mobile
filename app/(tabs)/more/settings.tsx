@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import Constants from 'expo-constants'
+import * as Application from 'expo-application'
 import { useAthleteState } from '@/context/AthleteStateContext'
 import { updateUnitPreference, deleteAccount } from '@/lib/api'
 import type { UnitPreference } from '@/lib/types'
 import { colors, space } from '@/lib/theme'
+import { buildLabel } from '@/lib/build-identity'
 import { Screen, SectionLabel, Card, DetailRow, Muted } from '@/components/ui'
 
 function Segmented({
@@ -126,7 +128,18 @@ export default function SettingsScreen() {
 
         <SectionLabel style={{ marginTop: space.xl, marginBottom: 10 }}>About</SectionLabel>
         <Card>
-          <DetailRow label="App version" value={Constants.expoConfig?.version ?? '—'} />
+          {/*
+            This row used to print the marketing version alone, which is "1.0.1" on build
+            9, build 10 and build 11 alike - so when the live listing and the record
+            disagreed about which build was attached (ops.queue 180), the app on the phone
+            could not break the tie. The native build version is the number App Store
+            Connect prints in its Build column, and it is the only thing here that
+            identifies the binary. See lib/build-identity.ts.
+          */}
+          <DetailRow
+            label="App version"
+            value={buildLabel(Constants.expoConfig?.version, Application.nativeBuildVersion)}
+          />
         </Card>
 
         <SectionLabel style={{ marginTop: space.xl, marginBottom: 10 }}>Danger zone</SectionLabel>
