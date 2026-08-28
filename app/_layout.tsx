@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context'
 import { AthleteStateProvider } from '@/context/AthleteStateContext'
+import { useReadoutPush } from '@/lib/use-readout-push'
 import { colors } from '@/lib/theme'
 
 // @clerk/expo (Core 3) ships its own SecureStore-backed token cache —
@@ -28,6 +29,11 @@ function AuthGate() {
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false })
   const segments = useSegments()
   const router = useRouter()
+
+  // ops.queue 299: registers this device for readout notifications, and routes a tapped
+  // notification to the session it was about. Mounted here rather than on a screen because
+  // a notification is tapped from OUTSIDE the app — the handler has to exist before any tab does.
+  useReadoutPush()
 
   useEffect(() => {
     if (!isLoaded) return

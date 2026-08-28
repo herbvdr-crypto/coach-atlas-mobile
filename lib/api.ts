@@ -196,3 +196,19 @@ export async function fetchHelpTopics(getToken: TokenGetter): Promise<HelpTopic[
   const data = await authedFetch('/api/help', getToken)
   return (data?.topics ?? []) as HelpTopic[]
 }
+// POST /api/athlete/push-token — register THIS install's Expo push token against the
+// signed-in athlete, so the unattended-readout notification (ops.queue 299) has somewhere
+// to go. Called on every launch once permission is held: tokens rotate on reinstall and
+// on restore-from-backup, and a stale token is a notification delivered to nobody.
+// The server upserts on the token, so repeat calls are free.
+export function registerPushToken(
+  getToken: TokenGetter,
+  token: string,
+  platform: string,
+  appVersion: string | null = null,
+) {
+  return authedFetch('/api/athlete/push-token', getToken, {
+    method: 'POST',
+    body: JSON.stringify({ token, platform, appVersion }),
+  })
+}
