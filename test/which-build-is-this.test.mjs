@@ -206,3 +206,39 @@ test('the build number is still decided remotely, and the repo admits it', () =>
       'decided remotely. One of the two is lying to whoever reads it next.',
   )
 })
+
+// --------------------------------------------------------------------------
+// Part 4 - the next binary must not go up wearing the version that is already live
+// --------------------------------------------------------------------------
+
+test('the marketing version has moved past the release already on the App Store', () => {
+  // Read against App Store Connect on 28 Aug (ops.tasks 345): the LIVE release is 1.0.1,
+  // and TestFlight builds 9, 10 and 11 are ALL stamped 1.0.1. That is the whole reason
+  // queue 180 exists - three different binaries wearing one version string. A 1.0.2 was
+  // already sitting in Prepare for Submission with no build attached, so the next build
+  // must carry 1.0.2 or it lands under 1.0.1 in TestFlight and cannot be attached to it.
+  //
+  // This asserts a floor, not an exact number: any later release (1.0.3, 1.1.0) passes.
+  // It only fails if the version bump was forgotten or reverted, which is the specific
+  // way this ships wrong.
+  const LIVE_ON_THE_APP_STORE = [1, 0, 1]
+
+  const appConfig = JSON.parse(readFileSync(join(repoRoot, 'app.json'), 'utf8'))
+  const raw = appConfig.expo.version
+  assert.match(
+    raw ?? '',
+    /^\d+\.\d+\.\d+$/,
+    `app.json expo.version is ${JSON.stringify(raw)}; Apple needs three dot-separated numbers`,
+  )
+
+  const parts = raw.split('.').map(Number)
+  const isAfterLive = parts.some(
+    (n, i) => n > LIVE_ON_THE_APP_STORE[i] && parts.slice(0, i).every((p, j) => p === LIVE_ON_THE_APP_STORE[j]),
+  )
+  assert.ok(
+    isAfterLive,
+    `app.json ships version ${raw}, which is not later than ${LIVE_ON_THE_APP_STORE.join('.')} - ` +
+      'the release already live on the App Store. A build uploaded with this version lands in ' +
+      'TestFlight under the OLD release and cannot be attached to the pending one.',
+  )
+})
