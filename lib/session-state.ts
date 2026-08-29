@@ -70,6 +70,20 @@ export type StateInput = {
   countsAsDone?: boolean | null
 }
 
+// ── HOW A SETTLED SKIP IS DESCRIBED ────────────────────────────────────────
+// Byte-for-byte the web's coach-atlas/lib/sessions/skip-attribution.ts. It lives inline
+// here for the same reason the classifier does: the two repositories cannot import from
+// each other. test/the-phone-and-the-web-agree-on-session-state.test.mjs pins both strings.
+const SETTLED_SKIP_NO_REASON_RECORDED =
+  'Recorded as a skip while the athlete was in the conversation and settled at the time, ' +
+  'but no reason was written down. Do not re-interrogate it, and do not assume they chose ' +
+  'it — the record does not say. Watch the pattern, not the instance.'
+
+/** A stated reason is quoted as a stated reason, not re-badged as a request. */
+function settledSkipWithReason(why: string): string {
+  return `Settled at the time; the reason on record is: ${why}`
+}
+
 function pick<T>(a: T | null | undefined, b: T | null | undefined): T | null {
   return (a ?? b ?? null) as T | null
 }
@@ -157,16 +171,25 @@ export function deriveSessionState(s: StateInput, todayISO: string): DerivedStat
       reason: 'Something outside the athlete\'s control prevented it. Explained; adapt around it.',
       needsResolution: false, countsAsMissed: true, countsAsDone: false,
     }
-    // B2 (R2) — mirror of web state.ts: an athlete-ASKED skip carries skip_reconciled
-    // (and usually skip_reason) but never skip_outcome; it is settled, never chased.
+    // B2 (R2) — mirror of web state.ts: a skip recorded and settled while the athlete was
+    // in the conversation carries skip_reconciled (and usually skip_reason) but never
+    // skip_outcome; it is settled, never chased.
+    //
+    // QUEUE 98 / QUEUE 36, ported here by queue 289 on 29 Aug 2026. Both arms of this
+    // ternary used to open "Athlete asked for this skip", including the arm reached when
+    // there is NO reason and NO outcome on the row — 8 of 25 live skipped rows on
+    // 23 Aug 2026. skip_reconciled means "this was entered and settled while the athlete
+    // was in the conversation". It has never meant "the athlete asked for it", and reading
+    // it that way is how Herb's 7 Aug swim — which he reported as a MISS — reached him on
+    // his own phone as his own request, weeks after the web stopped saying it.
+    // NOTHING ABOUT B2/R2 IS REVERSED: still SKIPPED_DELIBERATE, still needsResolution
+    // false, still not chased. Only the invented attribution is gone.
     const reconciled = pick(s.skip_reconciled, s.skipReconciled) ?? false
     if (reconciled) {
       const why = pick(s.skip_reason, s.skipReason)
       return {
         state: 'SKIPPED_DELIBERATE', label: 'Skipped',
-        reason: why
-          ? `Athlete asked for this skip — settled at the time: ${why}`
-          : 'Athlete asked for this skip; settled at the time. Do not chase it — watch the pattern, not the instance.',
+        reason: why ? settledSkipWithReason(why) : SETTLED_SKIP_NO_REASON_RECORDED,
         needsResolution: false, countsAsMissed: true, countsAsDone: false,
       }
     }
@@ -197,6 +220,33 @@ export function deriveSessionState(s: StateInput, todayISO: string): DerivedStat
     }
   }
 
+  // ── Day passed, still planned ────────────────────
+  // QUEUE 289, 29 Aug 2026. THIS BLOCK USED TO SIT BELOW THE THREE STILL-TO-COME BRANCHES,
+  // and that single difference in ORDER is the whole drift between this file and the web's
+  // lib/sessions/state.ts. Measured that day: a row past its date carrying do_intent,
+  // skip_intent or rescheduled_from returned Missed on the laptop and "Upcoming",
+  // "Likely skip" or "Upcoming (moved)" on the phone — countsAsMissed FALSE,
+  // needsResolution FALSE. The phone told the athlete that work they did not do was still
+  // ahead of them, and no gauge on the device counted it against them.
+  //
+  // The web's own words for why it outranks them, kept because the reasoning is the point:
+  // saying is not doing (do_intent), a signalled likely skip is settled by the EXPLICIT
+  // skip_intent path, and a moved-in replacement that never happened is still work that
+  // never happened. Do not call this done — the old web code inferred "Logged" purely from
+  // being past.
+  if (todayISO && date && date < todayISO) {
+    const said = doIntent
+      ? ' The athlete SAID they intended to do it — ask what happened, without blame.'
+      : skipIntent
+        ? ' The athlete signalled a likely skip beforehand; confirm rather than assume.'
+        : ''
+    return {
+      state: 'SKIPPED_NO_SHOW', label: 'Missed',
+      reason: `Planned, its day has passed, and it was never completed or explained. Not done.${said}`,
+      needsResolution: true, countsAsMissed: true, countsAsDone: false,
+    }
+  }
+
   // ── Still to come ─────────────────────────────────────────────
   if (reschedFrom) return {
     state: 'MOVED_IN', label: 'Upcoming (moved)',
@@ -212,13 +262,6 @@ export function deriveSessionState(s: StateInput, todayISO: string): DerivedStat
     state: 'INTENT_TO_DO', label: 'Upcoming',
     reason: 'Athlete SAID they intend to do this. A memory, not a result — never report it as done.',
     needsResolution: false, countsAsMissed: false, countsAsDone: false,
-  }
-  // Planned, not skipped, day already gone: the reconciler has not run yet. Do not
-  // call this done — the old web code inferred "Logged" purely from being in the past.
-  if (date && date < todayISO) return {
-    state: 'SKIPPED_NO_SHOW', label: 'Missed',
-    reason: 'Planned, its day has passed, and it was never completed or explained. Not done.',
-    needsResolution: true, countsAsMissed: true, countsAsDone: false,
   }
   return {
     state: 'PLANNED', label: 'Upcoming',
