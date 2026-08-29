@@ -10,3 +10,6 @@ dist/
 expo-env.d.ts
 /android
 /ios
+
+# Scratch/quarantine dirs used by the on-machine lane (the mount refuses unlink)
+ZZ-SCRATCH-*/
