@@ -267,6 +267,13 @@ export interface ConversationTurn {
   personaId: PersonaId | null
   turnIndex: number
   createdAt: string
+  // QUEUE 329 — WHO WROTE THIS TURN, ANSWERED BY THE SERVER, NOT GUESSED HERE.
+  // lib/db.ts turnAuthor() sets this on every row it returns: 'coach' for an assistant
+  // turn, 'app' for one the server wrote under the athlete's role (a FIT upload, the
+  // upload roster, a plan write, a [SYSTEM: …] primer), 'athlete' for real speech.
+  // Optional because a cached state payload from an older server will not carry it —
+  // lib/machine-turns.ts falls back to reading the text when it is absent.
+  display?: { authoredBy?: 'athlete' | 'coach' | 'app' | null } | null
 }
 
 // Anthropic message format — passed through to /api/chat as-is

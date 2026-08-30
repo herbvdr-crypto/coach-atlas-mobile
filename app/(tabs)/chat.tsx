@@ -97,7 +97,11 @@ export default function ChatScreen() {
       // keeps them out of the history posted to /api/chat, which is built from these
       // same messages. Empty turns go too: they render as a blank bubble and carry
       // nothing for the coach to read.
-      .filter((t) => typeof t.content === 'string' && t.content.trim() !== '' && !isMachineTurn(t.content))
+      // QUEUE 329: the WHOLE ROW goes in, not just t.content. The server already decided
+      // who wrote it (display.authoredBy) and this client used to throw that away and
+      // guess from a prefix list of its own — which is how 20,628 characters of the
+      // coach's own instructions ended up in Herb's blue bubble on 30 August.
+      .filter((t) => typeof t.content === 'string' && t.content.trim() !== '' && !isMachineTurn(t))
       .map((t) => ({ id: t.id, role: t.role, text: t.content }))
     setMessages(hydrated)
   }, [state])
