@@ -4,8 +4,15 @@
  * ops.queue 299 / ops.tasks 350, the app half. This file holds every DECISION in
  * readout push notifications and touches no native module, so it can be executed by
  * the test suite rather than described by it (test/the-lock-screen-knows-when-to-ask).
- * lib/use-readout-push.ts supplies the ports and is the only place expo-notifications
- * is imported.
+ * DORMANT SINCE 31 AUG 2026, ON PURPOSE — ops.queue 360. lib/use-readout-push.ts used to
+ * supply the ports and was the only place expo-notifications was imported. That file is
+ * deleted and the expo-notifications dependency is uninstalled, because Expo applies an
+ * installed package's config plugin whether or not app.json lists it, and this one writes
+ * the aps-environment entitlement that the provisioning profile in use does not carry — the
+ * iOS build would not sign. THIS MODULE IS KEPT AND STILL FULLY TESTED so that push returns
+ * by reinstalling the package and restoring one hook, with every decision below already
+ * argued out and proved. Nothing imports it today; that is expected, and
+ * test/the-build-declares-no-push-capability.test.mjs is what makes sure it survives.
  *
  * The one thing to understand before changing anything here: iOS gives an app ONE
  * chance to ask for notification permission. Refused once, the switch moves into
