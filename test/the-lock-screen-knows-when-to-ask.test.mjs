@@ -27,14 +27,19 @@
  * fully tested notification modules that NOTHING IN PRODUCTION CALLED. A green suite said
  * nothing about it. So:
  *   Part 1 EXECUTES lib/push-registration.ts against real values with injected ports.
- *   Part 2 PARSES app/_layout.tsx and lib/use-readout-push.ts with the repo's own
- *          TypeScript compiler and walks the syntax tree, asserting that the pure module
- *          has a live caller which is itself rendered in the app tree. A module with no
- *          callers fails this file.
+ *   Part 2 PARSED app/_layout.tsx and lib/use-readout-push.ts and asserted the pure module
+ *          had a live caller rendered in the app tree.
  *
- * KNOWN LIMIT, stated rather than enjoyed: Part 2 proves the call site EXISTS in the
- * rendered tree. It cannot prove the effect runs on a device. Only a real push, read by a
- * human, closes ops.tasks 350 — and the row says exactly that.
+ * PART 2 IS GONE AND THE FEATURE IS STOOD DOWN — ops.queue 360, 31 Aug 2026. The iOS build
+ * could not sign while app.json declared the expo-notifications plugin, because that entry
+ * writes the aps-environment entitlement and the profile in use does not carry Push
+ * Notifications. The hook and the plugin entry were both removed. Part 1 stays green, which
+ * is the whole reason it was written pure: the decisions keep their proof while the delivery
+ * waits. What used to be Part 2 is inverted and held by
+ * test/the-build-declares-no-push-capability.test.mjs.
+ *
+ * ops.tasks 350 is NOT closed by that stand-down. Only a real push, read by a human, closes
+ * it — and it cannot even be attempted until the provisioning profile carries push.
  *
  * Run: npm test
  */
@@ -164,47 +169,22 @@ function walk(node, fn) {
   node.forEachChild((c) => walk(c, fn))
 }
 
-test('the hook is called by a component that is actually rendered', () => {
-  const sf = parse('app/_layout.tsx')
-
-  let hostName = null
-  walk(sf, (n) => {
-    if (!ts.isFunctionDeclaration(n) || !n.name || !n.body) return
-    let calls = false
-    walk(n.body, (m) => {
-      if (ts.isCallExpression(m) && ts.isIdentifier(m.expression) && m.expression.text === 'useReadoutPush') calls = true
-    })
-    if (calls) hostName = n.name.text
-  })
-  assert.ok(hostName, 'no component in app/_layout.tsx calls useReadoutPush()')
-
-  let rendered = false
-  walk(sf, (n) => {
-    if ((ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) &&
-        ts.isIdentifier(n.tagName) && n.tagName.text === hostName) rendered = true
-  })
-  assert.ok(rendered, `${hostName} calls the hook but is never rendered — a caller nothing reaches`)
-})
-
-test('the hook really talks to expo-notifications and to our own API', () => {
-  const sf = parse('lib/use-readout-push.ts')
-  const imports = new Set()
-  walk(sf, (n) => {
-    if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier)) imports.add(n.moduleSpecifier.text)
-  })
-  assert.ok(imports.has('expo-notifications'), 'the hook does not import expo-notifications')
-  assert.ok(imports.has('@/lib/api'), 'the hook does not import the API client')
-
-  let insideEffect = false
-  walk(sf, (n) => {
-    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'useEffect') {
-      walk(n, (m) => {
-        if (ts.isCallExpression(m) && ts.isIdentifier(m.expression) && m.expression.text === 'registerForReadoutPush') insideEffect = true
-      })
-    }
-  })
-  assert.ok(insideEffect, 'registerForReadoutPush is never called from an effect')
-})
+// PUSH WAS STOOD DOWN ON 31 AUG. ops.queue 360, ops.tasks 397.
+//
+// Two checks used to live here and they are deliberately gone rather than skipped:
+//   'the hook is called by a component that is actually rendered'
+//   'the hook really talks to expo-notifications and to our own API'
+// Both asserted the OPPOSITE of what is now true. lib/use-readout-push.ts was deleted and
+// its call site in app/_layout.tsx removed, because the expo-notifications config plugin
+// writes the aps-environment entitlement and the provisioning profile in use does not carry
+// Push Notifications, so the iOS build would not sign. A skipped test would have gone quiet;
+// the same ground is now held from the other side, and loudly, by
+// test/the-build-declares-no-push-capability.test.mjs — which fails if the plugin entry or
+// the import comes back before the capability does.
+//
+// Part 1 above is untouched and still EXECUTES lib/push-registration.ts. That is the point:
+// the decisions this row argued out survive intact, so push returns by restoring one hook
+// and one app.json entry, not by thinking it through again.
 
 test('the API client has a route to put a token on', () => {
   const sf = parse('lib/api.ts')

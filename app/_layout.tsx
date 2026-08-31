@@ -6,7 +6,6 @@ import { StatusBar } from 'expo-status-bar'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context'
 import { AthleteStateProvider } from '@/context/AthleteStateContext'
-import { useReadoutPush } from '@/lib/use-readout-push'
 import { colors } from '@/lib/theme'
 
 // @clerk/expo (Core 3) ships its own SecureStore-backed token cache —
@@ -30,10 +29,16 @@ function AuthGate() {
   const segments = useSegments()
   const router = useRouter()
 
-  // ops.queue 299: registers this device for readout notifications, and routes a tapped
-  // notification to the session it was about. Mounted here rather than on a screen because
-  // a notification is tapped from OUTSIDE the app — the handler has to exist before any tab does.
-  useReadoutPush()
+  // PUSH IS STOOD DOWN, DELIBERATELY. ops.queue 360.
+  // useReadoutPush() used to be mounted here (ops.queue 299). It is gone, along with the
+  // expo-notifications plugin entry in app.json, because that entry writes the
+  // aps-environment entitlement and the provisioning profile in use does not carry Push
+  // Notifications — the iOS build would not sign. Removing the hook as well as the entry is
+  // not tidiness: it asked every athlete for notification permission on startup, and with no
+  // FCM key and no token table behind it nothing was ever going to arrive.
+  // The decisions survive in lib/push-registration.ts, still pure and still tested. Push
+  // returns by restoring the hook and the app.json entry once the profile carries the
+  // capability. test/the-build-declares-no-push-capability.test.mjs holds this line.
 
   useEffect(() => {
     if (!isLoaded) return
