@@ -196,19 +196,18 @@ export async function fetchHelpTopics(getToken: TokenGetter): Promise<HelpTopic[
   const data = await authedFetch('/api/help', getToken)
   return (data?.topics ?? []) as HelpTopic[]
 }
-// POST /api/athlete/push-token — register THIS install's Expo push token against the
-// signed-in athlete, so the unattended-readout notification (ops.queue 299) has somewhere
-// to go. Called on every launch once permission is held: tokens rotate on reinstall and
-// on restore-from-backup, and a stale token is a notification delivered to nobody.
-// The server upserts on the token, so repeat calls are free.
-export function registerPushToken(
-  getToken: TokenGetter,
-  token: string,
-  platform: string,
-  appVersion: string | null = null,
-) {
-  return authedFetch('/api/athlete/push-token', getToken, {
-    method: 'POST',
-    body: JSON.stringify({ token, platform, appVersion }),
-  })
-}
+// THERE IS NO PUSH-TOKEN CLIENT HERE ANY MORE - ops.tasks 406.
+//
+// registerPushToken posted this install's Expo token to the server. It lost its caller on
+// 31 Aug when ops.queue 360 deleted lib/use-readout-push.ts and uninstalled expo-notifications
+// - that package's config plugin writes the aps-environment entitlement which the provisioning
+// profile in use does not carry, so the iOS build would not sign. From then on the ONLY
+// reference to the function in this whole repo was the test insisting it existed, which is a
+// fixture keeping a corpse warm rather than coverage.
+//
+// The server end is switched off to match: while READOUT_PUSH_ENABLED is unset it answers 503
+// before it reads its own request body. Restoring this is a few lines and the order to do it
+// in is coach-atlas/docs/runbooks/push-is-off-and-the-server-knows.md.
+//
+// THE DECISIONS WERE NEVER DELETED - when to ask, and where a tap goes - and are still
+// executed by the suite in lib/push-registration.ts. Only the wire is gone.

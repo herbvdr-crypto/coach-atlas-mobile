@@ -186,14 +186,13 @@ function walk(node, fn) {
 // the decisions this row argued out survive intact, so push returns by restoring one hook
 // and one app.json entry, not by thinking it through again.
 
-test('the API client has a route to put a token on', () => {
-  const sf = parse('lib/api.ts')
-  let found = null
-  walk(sf, (n) => {
-    if (ts.isFunctionDeclaration(n) && n.name?.text === 'registerPushToken') found = n
-  })
-  assert.ok(found, 'lib/api.ts exports no registerPushToken')
-  const text = found.getText()
-  assert.match(text, /\/api\/athlete\/push-token/)
-  assert.match(text, /method:\s*'POST'/)
-})
+// THE ASSERTION THAT KEPT A CORPSE WARM -- REMOVED, ops.tasks 406.
+//
+// This used to demand that lib/api.ts export `registerPushToken`. Once queue 360 deleted
+// lib/use-readout-push.ts, that assertion was the function's ONLY reference in the repo: the
+// test was not covering a client, it was requiring one to exist so it could pass. The client
+// is gone and the server route it posted to answers 503.
+//
+// The ground is held from the other side, and loudly, by
+// test/the-dead-push-client-and-the-strays-are-gone.test.mjs -- which fails if either comes
+// back without the capability. Part 1 above is untouched and still EXECUTES the decisions.
