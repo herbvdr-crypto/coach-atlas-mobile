@@ -87,3 +87,22 @@ test('the push DECISIONS survive — lib/push-registration.ts is not collateral'
   assert.match(src, /export async function registerForReadoutPush/)
   assert.match(src, /export function deepLinkForNotification/)
 })
+
+// ── PART 4 ──────────────────────────────────────────────────────────────────────────────
+// ops.queue 363(3), the third clause of that row and the last one left open. `npx` and
+// `tatus` came out in run 862 above; android_backup/ did not, and it is the big one: 37
+// files, a whole committed copy of the Android project that `expo prebuild` GENERATES.
+// .gitignore line 11 ignores /android precisely because it is generated — so a tracked
+// android_backup/ is the same generated output under a name the ignore rule cannot see.
+// It is stale by construction: it cannot track app.json, and the one time it mattered it
+// misled directly — run 816 found aps-environment surviving in prebuilt entitlements, and
+// a committed pre-cut copy of exactly those entitlement files is the last thing that
+// repository needed. Pinned by prefix, not by exact name, so `android_backup2/` or
+// `android.bak/` cannot walk back in.
+test('no committed copy of the generated android project is tracked', () => {
+  const generated = tracked().filter((f) => /^android[._-]?(backup|bak|old|copy|orig)/i.test(f))
+  assert.deepEqual(generated, [],
+    `${generated.length} tracked files are a committed copy of the prebuild-generated android project; ` +
+    `/android is gitignored as generated and this is the same output wearing a different name: ` +
+    `${generated.slice(0, 3).join(', ')}${generated.length > 3 ? ', …' : ''}`)
+})
