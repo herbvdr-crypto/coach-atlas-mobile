@@ -132,20 +132,54 @@ export async function registerForReadoutPush(
   }
 }
 
+/** A non-empty trimmed string from a payload bag, or null. Nothing is guessed. */
+function idFrom(bag: Record<string, unknown>, ...keys: string[]): string | null {
+  for (const k of keys) {
+    const raw = bag[k]
+    if (typeof raw !== 'string') continue
+    const id = raw.trim()
+    if (id) return id
+  }
+  return null
+}
+
 /**
  * Where a tapped notification goes — and, more importantly, where it does not.
  *
  * The server refuses to notify what it did not compute. This is the same refusal at the
- * other end: a payload with no session id opens NOTHING. Falling back to the sessions
+ * other end: a payload that names no record opens NOTHING. Falling back to the sessions
  * list would put a screen in front of the athlete that the push was not about, which is
  * the same untruth told with navigation instead of words (charter B2).
+ *
+ * TWO KINDS, AND THE SECOND IS NOT A RELAXATION OF THE RULE (ops.tasks 447, queue 153).
+ *
+ *   readout  — carries a sessionId. Opens that session.
+ *   review   — carries a conditionId and NO session, because an overdue safety review is
+ *              about a condition record and not about a ride. Opens the coach chat.
+ *
+ * The chat is not an invented destination. The web half already states an overdue review
+ * in the [CONDITIONS] block of any turn the athlete starts (reviewDueLines(), pinned by
+ * test/review-date-is-read.test.ts over there) — it simply has no way to begin a turn.
+ * So the room IS the thing the push is about: it is where the fact gets said, by code
+ * that already works, the moment the athlete arrives. The push carries them there and
+ * says nothing itself.
+ *
+ * A review payload with no conditionId is refused for exactly the reason a readout with
+ * no sessionId is refused: it cannot show that it is about a record anybody holds.
  */
 export function deepLinkForNotification(data: unknown): string | null {
   if (!data || typeof data !== 'object') return null
   const bag = data as Record<string, unknown>
-  const raw = bag.sessionId ?? bag.session_id
-  if (typeof raw !== 'string') return null
-  const id = raw.trim()
+
+  if (bag.kind === 'review') {
+    // Both spellings, for the same reason session_id is accepted below: a tap must not
+    // depend on which casing the server half happened to send.
+    const conditionId = idFrom(bag, 'conditionId', 'condition_id')
+    if (!conditionId) return null
+    return '/(tabs)/chat'
+  }
+
+  const id = idFrom(bag, 'sessionId', 'session_id')
   if (!id) return null
   return `/(tabs)/sessions/${encodeURIComponent(id)}`
 }
