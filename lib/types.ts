@@ -273,7 +273,13 @@ export interface ConversationTurn {
   // upload roster, a plan write, a [SYSTEM: …] primer), 'athlete' for real speech.
   // Optional because a cached state payload from an older server will not carry it —
   // lib/machine-turns.ts falls back to reading the text when it is absent.
-  display?: { authoredBy?: 'athlete' | 'coach' | 'app' | null } | null
+  // QUEUE 339 — DID THE COACH SPEAK WITHOUT BEING SPOKEN TO. Set by the server
+  // (coach-atlas lib/db.markUnpromptedTurns) on every history row: true when the turn
+  // immediately before this coach turn was not the athlete's, which is what an unattended
+  // intervals.icu readout looks like and what an ordinary reply never does. The phone
+  // CARRIES it and never recomputes it — the oldest turn in this window has no predecessor
+  // loaded here, so the phone cannot answer the question at all.
+  display?: { authoredBy?: 'athlete' | 'coach' | 'app' | null; unprompted?: boolean } | null
 }
 
 // Anthropic message format — passed through to /api/chat as-is
@@ -311,4 +317,11 @@ export interface AthleteState {
   recentReadiness: DailyReadiness[]
   activeDirectives?: CoachingDirective[]     // athlete-feedback rules the coach follows
   conflictedDirectives?: CoachingDirective[] // feedback that conflicts with doctrine (shown in Flags)
+  // QUEUE 349 HALF 2 / QUEUE 339. The athlete's SHARED read position, from
+  // public.conversation_read_state, riding along on the call this app already makes on
+  // mount so the unread marker is decided in the SAME round trip as the transcript it
+  // marks. Absent (or null) means the athlete has never had a position stored — which is
+  // not the same as zero, and must never be read as zero. Optional because an older
+  // server, or a cached payload, will not carry it.
+  readState?: { lastReadTurnIndex: number; lastReadFrom: string | null; updatedAt: string } | null
 }

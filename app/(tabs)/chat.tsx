@@ -15,13 +15,15 @@ import {
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { sendChatMessage, updateActivePersona, fetchUsageStatus } from '@/lib/api'
+import { sendChatMessage, updateActivePersona, fetchUsageStatus, postReadState } from '@/lib/api'
 import { useAthleteState, useRefreshOnFocus } from '@/context/AthleteStateContext'
 import { PersonaSheet } from '@/components/PersonaSheet'
 import { CoachText } from '@/components/CoachText'
 import { MicButton } from '@/components/MicButton'
 import { PERSONAS, type AnthropicMessage, type PersonaId } from '@/lib/types'
 import { isMachineTurn } from '@/lib/machine-turns'
+import { firstUnreadTurnIndex, lastTurnIndex, type ReadPosition } from '@/lib/read-position'
+import { settleReadPosition, writeAckedTurnIndex, postAckedTurnIndex } from '@/lib/read-position-store'
 import { colors } from '@/lib/theme'
 
 interface DisplayMessage {
@@ -33,6 +35,13 @@ interface DisplayMessage {
    *  posted as an assistant turn becomes something the coach believes IT said, and it
    *  will apologise for or build on a message it never produced. */
   localOnly?: boolean
+  /** QUEUE 339 — CARRIED FROM THE SERVER, NEVER COMPUTED HERE. `unprompted` means the coach
+   *  spoke without being spoken to: an intervals.icu ride ingested and written up by
+   *  followThroughUnattended while this app was CLOSED. `turnIndex` is the position in
+   *  conversation_history the read state is measured in. Both are undefined on a bubble this
+   *  client made locally, and an undefined index is never marked new. */
+  unprompted?: boolean
+  turnIndex?: number
 }
 
 export default function ChatScreen() {
@@ -55,6 +64,10 @@ export default function ChatScreen() {
       .catch(() => {})
   }, [])
   const [messages, setMessages] = useState<DisplayMessage[]>([])
+  // QUEUE 339. The turn index the "new" line sits above, or null for no line. Held in state
+  // and deliberately NOT recomputed on render, so the marker stays put while the athlete
+  // reads it — a marker that slides away as you scroll is one you can never quite catch.
+  const [newSinceTurnIndex, setNewSinceTurnIndex] = useState<number | null>(null)
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const listRef = useRef<FlatList>(null)
@@ -101,9 +114,40 @@ export default function ChatScreen() {
       // who wrote it (display.authoredBy) and this client used to throw that away and
       // guess from a prefix list of its own — which is how 20,628 characters of the
       // coach's own instructions ended up in Herb's blue bubble on 30 August.
+      // QUEUE 339: turnIndex and display.unprompted travel WITH the bubble. This map used to
+      // end at { id, role, text }, which is why the phone could not draw an unread marker
+      // even though the server had been answering the question on every row for days.
       .filter((t) => typeof t.content === 'string' && t.content.trim() !== '' && !isMachineTurn(t))
-      .map((t) => ({ id: t.id, role: t.role, text: t.content }))
+      .map((t) => ({
+        id: t.id,
+        role: t.role,
+        text: t.content,
+        unprompted: t.display?.unprompted === true,
+        turnIndex: typeof t.turnIndex === 'number' ? t.turnIndex : undefined,
+      }))
     setMessages(hydrated)
+
+    // ── QUEUE 339 / QUEUE 349 HALF 2: WHERE THE "NEW" LINE GOES ────────────────────────
+    // The shared row rode in on this same response as `state.readState`. Merge it with this
+    // device's copy (highest wins — see lib/read-position.ts), heal whichever store was
+    // behind, then put the line above the OLDEST unprompted coach turn the athlete has not
+    // acknowledged. The merge is async because the device store is; `cancelled` stops a
+    // stale settle from overwriting the marker if state refreshes while it is in flight.
+    let cancelled = false
+    const serverAcked: ReadPosition =
+      typeof state.readState?.lastReadTurnIndex === 'number' ? state.readState.lastReadTurnIndex : null
+    settleReadPosition(serverAcked, (turnIndex) => postReadState(() => getToken(), turnIndex))
+      .then((ackedThrough) => {
+        if (cancelled) return
+        setNewSinceTurnIndex(firstUnreadTurnIndex(hydrated, ackedThrough))
+      })
+      .catch(() => {
+        // The marker is a convenience and must never take the transcript down with it.
+        if (!cancelled) setNewSinceTurnIndex(null)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [state])
 
   const currentPersona = PERSONAS.find((p) => p.id === personaId) ?? PERSONAS[0]
@@ -116,6 +160,17 @@ export default function ChatScreen() {
   const handleSend = useCallback(async (overrideText?: string) => {
     const text = (typeof overrideText === 'string' ? overrideText : input).trim()
     if (!text || sending) return
+
+    // QUEUE 339. TYPING A REPLY IS THE STRONGEST ACKNOWLEDGEMENT THERE IS — the athlete is
+    // demonstrably in the room. Note what does NOT clear it: opening the tab, the screen
+    // regaining focus, or scrolling. Queue 339 rules those out by name, so a readout that
+    // arrived while the phone was in a pocket is still waiting when the athlete looks.
+    if (newSinceTurnIndex !== null) {
+      const hi = lastTurnIndex(messages)
+      setNewSinceTurnIndex(null)
+      void writeAckedTurnIndex(hi) // this device, immediately
+      postAckedTurnIndex((turnIndex) => postReadState(() => getToken(), turnIndex), hi) // and the laptop
+    }
 
     const userMsg: DisplayMessage = { id: `local-${Date.now()}`, role: 'user', text }
     setMessages((prev) => [...prev, userMsg])
@@ -182,7 +237,18 @@ export default function ChatScreen() {
     } finally {
       setSending(false)
     }
-  }, [input, messages, personaId, sending, getToken, refresh])
+  }, [input, messages, personaId, sending, getToken, refresh, newSinceTurnIndex])
+
+  // QUEUE 339. The deliberate act that settles the read position. Settles EVERYTHING loaded,
+  // not just the marked turn: an athlete who says "I have seen this" has seen the messages
+  // under it too, and settling only the marked one would put the line straight back on the
+  // next unattended readout already below it.
+  const acknowledgeNew = useCallback(() => {
+    const hi = lastTurnIndex(messages)
+    setNewSinceTurnIndex(null)
+    void writeAckedTurnIndex(hi)
+    postAckedTurnIndex((turnIndex) => postReadState(() => getToken(), turnIndex), hi)
+  }, [messages, getToken])
 
   async function handlePersonaSelect(id: PersonaId) {
     setPersonaId(id)
@@ -275,6 +341,35 @@ export default function ChatScreen() {
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ padding: 16, gap: 10 }}
           renderItem={({ item }) => (
+            <View style={{ gap: 10 }}>
+            {/* ── QUEUE 339 — THE LINE THAT SAYS "THIS ARRIVED WHILE YOU WERE AWAY" ──
+                Above the message, not on it, so it reads as a place in the conversation
+                rather than a property of one bubble — and so a run of unattended readouts
+                gets ONE line rather than a badge on each. The inverted FlatList flips the
+                list and each cell, so content inside a cell still draws top-to-bottom:
+                putting the line first here is what puts it ABOVE the message on screen.
+                TAPPING IT is the deliberate act that settles the position; nothing about
+                merely having the app open settles it. */}
+            {newSinceTurnIndex !== null && item.turnIndex === newSinceTurnIndex && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 }}>
+                <View style={{ flex: 1, height: 1, backgroundColor: '#1E4D3A' }} />
+                <TouchableOpacity
+                  onPress={acknowledgeNew}
+                  accessibilityRole="button"
+                  accessibilityLabel="New message — arrived while you were away. Tap to mark as read."
+                  hitSlop={8}
+                  style={{
+                    backgroundColor: '#08190F', borderWidth: 1, borderColor: '#1E4D3A',
+                    borderRadius: 20, paddingHorizontal: 12, paddingVertical: 3, flexShrink: 0,
+                  }}
+                >
+                  <Text style={{ fontSize: 10.5, letterSpacing: 0.6, color: '#5FD9A0', fontWeight: '700' }}>
+                    NEW — ARRIVED WHILE YOU WERE AWAY
+                  </Text>
+                </TouchableOpacity>
+                <View style={{ flex: 1, height: 1, backgroundColor: '#1E4D3A' }} />
+              </View>
+            )}
             <View
               style={{
                 alignSelf: item.role === 'user' ? 'flex-end' : 'flex-start',
@@ -302,6 +397,7 @@ export default function ChatScreen() {
                   {item.text}
                 </Text>
               )}
+            </View>
             </View>
           )}
         />

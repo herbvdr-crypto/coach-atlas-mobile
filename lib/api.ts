@@ -188,6 +188,23 @@ export async function fetchSessionsRange(
   return (data?.sessions ?? []) as TrainingSession[]
 }
 
+// POST /api/athlete/read-state — QUEUE 349 HALF 2 / QUEUE 339. Settle the athlete's read
+// position at `turnIndex` for EVERY device, not just this one. The server refuses a
+// backwards move in SQL (lib/db.recordConversationRead), so a phone that has been out of
+// signal all afternoon cannot un-read what the laptop settled; the worst a stale writer
+// does is nothing. `from` is recorded so a support question about a missing marker can be
+// answered without guessing which device moved it.
+//
+// The caller FIRES THIS AND IGNORES THE OUTCOME — see lib/read-position-store.ts. It runs
+// on a tap and on send, where the athlete is waiting on something else, and the device's
+// own copy has already answered.
+export function postReadState(getToken: TokenGetter, turnIndex: number) {
+  return authedFetch('/api/athlete/read-state', getToken, {
+    method: 'POST',
+    body: JSON.stringify({ turnIndex, from: 'mobile' }),
+  })
+}
+
 // GET /api/help — the athlete-facing help corpus (B9.b). The same topics the
 // coach answers from in chat, rendered by the More -> Help screen.
 export type HelpTopic = { id: string; title: string; body: string }
