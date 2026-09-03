@@ -12,7 +12,8 @@
       "bundleIdentifier": "com.kaidenz.app",
       "usesAppleSignIn": true,
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryUsageDescription": "Kaidenz never opens your photo library. A file-handling component built into the app framework is able to, so Apple requires this notice to be shown; Kaidenz itself never asks for, reads or sends a photo."
       }
     },
     "android": {
